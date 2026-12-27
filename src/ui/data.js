@@ -31,6 +31,7 @@ export const CONDITIONS = [
 
 export const MODES = {
   free: { name: 'Free Drive', text: 'Every lane open, no clock' },
+  endless: { name: 'Endless Drive', text: 'One lane that never ends, nothing to win' },
   time: { name: 'Time Trial', text: 'Four sectors, one best time' },
   drift: { name: 'Drift', text: 'Sideways through the leaves, points for angle and length' },
 };

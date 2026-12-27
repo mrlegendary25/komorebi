@@ -1,6 +1,6 @@
 // Head-up display. update() runs every frame: it compares with the last written value and touches the DOM only on change.
 // Everything that moves continuously (revs, progress, chain timer) is a transform, so it never causes layout or paint.
-import { h, icon, time, delta, points, clamp } from './dom.js';
+import { h, icon, time, delta, points, clamp, distance } from './dom.js';
 import { ICONS } from './brand.js';
 import { t, point } from './lang.js';
 import { createMinimap } from './map.js';
@@ -37,13 +37,16 @@ export function createHud({ emit, settings, onPause }) {
   const totalEl = h('p.total', {}, total), chainEl = h('p.chain', {}, h('span', {}, chain), h('b', {}, mult)), hold = h('div.hold', {}, left);
   const drift = h('div.drift', { 'aria-hidden': 'true' }, totalEl, chainEl, hold);
 
+  // Endless drive: the way so far
+  const far = document.createTextNode(''), odo = h('p.odo', { 'aria-hidden': 'true' }, far);
+
   const count = h('p.count', { 'aria-live': 'assertive' }), wrong = h('p.wrong', {}, icon(ICONS.turn), h('span', {}, 'Wrong way'));
   const mini = createMinimap(184), pad = createTouch(emit, onPause);
-  const el = h('div.hud', {}, h('i.shade'), mini.el, speed, race, drift, count, wrong, pad.el);
+  const el = h('div.hud', {}, h('i.shade'), mini.el, odo, speed, race, drift, count, wrong, pad.el);
 
   // Last written values
   let kind = null, map = null, red = 0, kmh = -1, gearNow = '', hot = null, cs = -1, dcs = NaN, mode = '', chainNow = -1, multNow = -1, scoreNow = -1;
-  let revs = -1, prog = -1, holdNow = -1, wrongNow = false, countNow = null, slow = null, tShown = 0, lastT = 0, turn = false, units = '', compact = null, active = null, carX = 0, carZ = 0;
+  let revs = -1, prog = -1, holdNow = -1, wrongNow = false, countNow = null, slow = null, tShown = 0, lastT = 0, turn = false, units = '', compact = null, active = null, carX = 0, carZ = 0, farNow = '';
 
   function setRed(r) { red = r; dim.innerHTML = lit.innerHTML = ruler(r); }
   setRed(0.88);
@@ -63,12 +66,12 @@ export function createHud({ emit, settings, onPause }) {
     setMap(m) { map = m; mini.setMap(m); },
     resetTouch: pad.reset,
 
-    /** kind: 'free' | 'time' | 'drift'. data: { route: id } */
+    /** kind: 'free' | 'endless' | 'time' | 'drift'. data: { route: id } */
     show(k, data = {}) {
       kind = k;
       el.dataset.kind = k || '';
       const r = map?.routes.find(r => r.id === data.route) || null;
-      mini.setRoute(k === 'free' ? null : r?.id);
+      mini.setRoute(k === 'free' || k === 'endless' ? null : r?.id); farNow = '';
       notches.replaceChildren(...(r ? r.marks.filter(m => m.s > 5 && m.s < r.length - 5).map(m => h('i', { style: `left:${(m.s / r.length * 100).toFixed(2)}%` })) : []));
       // Start from known values, so nothing of the last run flashes up.
       cs = dcs = chainNow = multNow = scoreNow = prog = -1; mode = ''; countNow = null; slow = null; active = null;
@@ -99,7 +102,8 @@ export function createHud({ emit, settings, onPause }) {
       if (isHot !== hot) { hot = isHot; gearEl.classList.toggle('is-hot', hot); }
 
       carX = s.x; carZ = s.z;
-      if (first) mini.update(s.x, s.z, s.heading, clamp(Math.abs(s.speed) / 60, 0, 1), s.checkpoint || 0);
+      if (kind === 'endless') { if (second) { const f = distance(s.distance || 0, u); if (f !== farNow) far.data = farNow = f; } }
+      else if (first) mini.update(s.x, s.z, s.heading, clamp(Math.abs(s.speed) / 60, 0, 1), s.checkpoint || 0);
 
       if (kind === 'time' && second) {
         const c = Math.max(0, Math.floor((s.time || 0) * 100));
@@ -119,7 +123,7 @@ export function createHud({ emit, settings, onPause }) {
 
       // A chain also shows up in free driving, only without the total.
       const d = s.drift;
-      if (d && kind !== 'time') {
+      if (d && kind !== 'time' && kind !== 'endless') {
         const on = d.chain > 0;
         if (on !== active) {
           active = on; drift.classList.toggle('is-chain', on);

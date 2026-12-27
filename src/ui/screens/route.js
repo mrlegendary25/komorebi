@@ -44,7 +44,7 @@ export function routes(ctx, { mode = 'time', route } = {}) {
   const el = h('section.screen.s-routes', { 'aria-label': MODES[mode].name },
     h('header', {}, h('h1', {}, MODES[mode].name), h('p.sub', {}, MODES[mode].text)), list,
     h('div.detail', {}, draw, note, h('div.row', {}, facts, medals)), hints(['ok', 'Select'], ['back', 'Back']));
-  return { el, first, back: () => ctx.go('menu', { focus: drift ? 2 : 1 }) };
+  return { el, first, back: () => ctx.go('menu', { focus: drift ? 3 : 2 }) };
 }
 
 /** data: { mode, route, from: 'pause' when opened during a drive } */
@@ -79,7 +79,7 @@ export function conditions(ctx, { mode = 'free', route, from } = {}) {
       if (from === 'pause') {
         if (id !== start) { ctx.store.set('conditions', start); ctx.emit('conditions', { id: start }); }
         ctx.go('pause', { mode });
-      } else if (mode === 'free') ctx.go('menu'); else ctx.go('routes', { mode, route });
+      } else if (mode === 'free' || mode === 'endless') ctx.go('menu', { focus: mode === 'free' ? 0 : 1 }); else ctx.go('routes', { mode, route });
     },
   };
 }

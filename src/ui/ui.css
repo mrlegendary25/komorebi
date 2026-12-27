@@ -282,6 +282,8 @@
 .shade { --low: radial-gradient(38rem 20rem at 100% 100%, var(--fade)), radial-gradient(26rem 24rem at 0 100%, var(--fade)); position: absolute; inset: 0; background: var(--low); }
 .hud[data-kind=time] .shade, .hud[data-kind=drift] .shade { background: var(--low), radial-gradient(36rem 14rem at 50% 0, var(--fade)); }
 .minimap { position: absolute; left: var(--m); bottom: var(--m); width: 11.5rem; height: 11.5rem; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(243, 242, 236, .26); }
+.hud[data-kind=endless] .minimap, .hud:not([data-kind=endless]) .odo { display: none; }
+.odo { position: absolute; left: var(--m); bottom: var(--m); font-size: 2rem; line-height: 1; font-variant-numeric: tabular-nums; }
 .minimap canvas { display: block; width: 100%; height: 100%; }
 .minimap .car { position: absolute; left: calc(50% - .5rem); top: calc(62% - .69rem); width: 1rem; fill: var(--paper); stroke: rgba(var(--ink), .75); stroke-width: 2; paint-order: stroke; }
 

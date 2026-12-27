@@ -1,5 +1,5 @@
 // Loading, title, main menu and pause.
-import { h } from '../dom.js';
+import { h, distance } from '../dom.js';
 import { t } from '../lang.js';
 import { wordmark } from '../brand.js';
 import { MODES, TIPS } from '../data.js';
@@ -40,9 +40,10 @@ function list(items, line) {
 
 /** data: { focus: index of the entry that gets the focus } */
 export function menu(ctx, { focus = 0 } = {}) {
-  const line = h('p.line'), l = ctx.lanterns();
+  const line = h('p.line'), l = ctx.lanterns(), far = ctx.store.get('endless')?.m;
   const nav = list([
     [MODES.free.name, () => ctx.go('conditions', { mode: 'free' }), l.total ? t('{0}. {1} of {2} lanterns found.', t(MODES.free.text), l.found, l.total) : t(MODES.free.text) + '.'],
+    [MODES.endless.name, () => ctx.go('conditions', { mode: 'endless' }), far ? t('{0}. {1} driven so far.', t(MODES.endless.text), distance(far, ctx.settings.units)) : t(MODES.endless.text) + '.'],
     [MODES.time.name, () => ctx.go('routes', { mode: 'time' }), t(MODES.time.text) + '.'],
     [MODES.drift.name, () => ctx.go('routes', { mode: 'drift' }), t(MODES.drift.text) + '.'],
     ['Garage', () => ctx.go('garage'), 'Paint and rims for your Hayate.'],
@@ -54,13 +55,14 @@ export function menu(ctx, { focus = 0 } = {}) {
 
 /** data: { mode, name } name = route or place shown under the title */
 export function pause(ctx, { mode = 'free', name = '' } = {}) {
+  const calm = mode === 'free' || mode === 'endless'; // no run that could be started again
   const items = [
     ['Resume', () => ctx.emit('resume')],
-    mode === 'free' ? ['Weather and light', () => ctx.go('conditions', { mode, from: 'pause' })] : ['Restart', () => ctx.send('restart')],
+    calm ? ['Weather and light', () => ctx.go('conditions', { mode, from: 'pause' })] : ['Restart', () => ctx.send('restart')],
     ['Back to the lane', () => ctx.emit('reset')],
     ['Photo mode', () => ctx.emit('photo', { open: true })],
     ['Settings', () => ctx.go('settings', { from: 'pause' })],
-    mode !== 'free' && ['Other route', () => { ctx.emit('quit', { to: 'routes' }); ctx.go('routes', { mode }); }],
+    !calm && ['Other route', () => { ctx.emit('quit', { to: 'routes' }); ctx.go('routes', { mode }); }],
     ['To the main menu', () => { ctx.emit('quit', { to: 'menu' }); ctx.go('menu'); }],
   ].filter(Boolean);
   const next = mode === 'free' && ctx.nextLantern()?.hint;

@@ -38,5 +38,7 @@ export function points(n) {
   return s + out;
 }
 export const dec = (n, d = 1) => (n < 0 && +n.toFixed(d) !== 0 ? '–' : '') + Math.abs(n).toFixed(d).replace('.', point());
+/** Metres as kilometres or miles with one decimal. */
+export const distance = (m, units) => { const [n, u] = units === 'mph' ? [m / 1609.344, 'mi'] : [m / 1000, 'km'], [a, b] = (Math.floor(n * 10) / 10).toFixed(1).split('.'); return points(+a) + point() + b + ' ' + u; };
 export const signed = (n, d = 1) => (+n.toFixed(d) > 0 ? '+' : '') + dec(n, d);
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));

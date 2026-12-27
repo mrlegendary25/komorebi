@@ -15,7 +15,7 @@
  *                            The data of each screen is described above its function in src/ui/screens/.
  * ui.setProgress(p, label)   real loading progress 0..1 with a short label. A label that ends with a full stop is shown as a message
  *                            instead of the bar (loading has stopped, for example without WebGL 2).
- * ui.showHud(kind, { route }) 'free' | 'time' | 'drift' | null. Closes an open screen when kind is set.
+ * ui.showHud(kind, { route }) 'free' | 'endless' | 'time' | 'drift' | null. Closes an open screen when kind is set.
  * ui.setMap({ roads, routes, size, lanterns })   world metres, call again (or setLantern) when a lantern is found
  *           roads     [{ points, width, closed, kind }]   points: [[x,z]] [[x,y,z]] [{x,z}] flat arrays (stride 2 or 3) or { x: [], y: [], z: [] }
  *           routes    [{ id, name, text, points, closed, length, checkpoints, medals: { gold, silver, bronze }, driftMedals, modes }]
@@ -25,6 +25,7 @@
  * ui.update(state)           every frame while driving. The object can be reused, nothing is kept.
  *           { speed m/s, rpm, rpmMax, redline, gear (-1 R, 0 N, 1..), x, z, heading (forward = (sin h, cos h)),
  *             time s, delta s | null, progress 0..1, checkpoint (index of the next one), countdown 3..0 | null (0 or the end shows "Go"), wrongWay,
+ *             distance: metres driven on the endless lane, all drives together,
  *             drift: { score, chain, multiplier, hold 0..1 (time left to continue the chain) } }
  * ui.toast(text, { kind, icon })   kind 'place' = large place name, icon 'lantern' | 'camera' | 'reset'
  * ui.setInfo({ autoQuality })  facts from the game for the settings screen: the level "Auto" runs at right now, as a word ("Medium")
@@ -35,7 +36,7 @@
  * onAction(name, payload):
  *   start                                   first key or tap on the title (a user gesture, unlock the sound here)
  *   screen      { name, data }              the player moved to another screen, move the camera if you like
- *   play        { mode: 'free' | 'time' | 'drift', route, conditions }
+ *   play        { mode: 'free' | 'endless' | 'time' | 'drift', route, conditions }
  *   pause                                   Esc, P, gamepad start or the touch button while driving. Answer with setScreen('pause', { mode, name })
  *                                           Also sent when a phone is held upright: the run waits behind a hint, turning the phone sends 'resume'.
  *   resume | restart | reset                from the pause or result screen. Answer with showHud(kind). reset = put the car back on the road
