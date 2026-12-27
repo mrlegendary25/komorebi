@@ -42,3 +42,7 @@ Quality levels live in `QUALITY` in `src/core/engine.js`: low, medium, high, ult
 
 ## World layout data (src/world/layout.js)
 createLayout(seed) -> heights 1025x1025 (1 m), heightAt, roads, masks roadmap and groundmap 2048x2048 RGBA8 covering the 1024 m world (roadmap: lane core, lane edge and gravel shoulder, wheel ruts, encoded distance to the lane; groundmap: litter, moss and grass, rock, wetness), placements, props, colliders. The GPU ground texture has 0.5 m spacing (2049x2049) and is what `groundHeight()` reads.
+
+## Endless Drive (src/world/endless)
+`road.js` grows the lane, `chunk.js` one square of 64 m as pure data (3 ms, in small bites), `endless.js` puts the squares into maps of 1024 m that repeat: a place always has the same texels, so a new square is one small upload. `world.land` is what the car drives on, the layout or the endless lane. `Engine.useGround`, `Terrain.show`, `Scatter.stage` and `SkyVisibility.use` switch between the two; the hand-made world keeps its own maps. Shaders must not assume that a place lies inside the map, and textures that cover the world have to repeat.
+After 8 km the origin moves back during a short blink, because 32 bit positions get coarse. Moving parts are therefore placed relative to their own centre (material.js).

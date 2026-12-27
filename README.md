@@ -48,7 +48,7 @@ Milliseconds per picture in the maple lane on an Apple M4 that also ran other pr
 
 ## What is in it
 
-- Free drive, time trial against your own ghost, drift scoring, garage and photo mode
+- Free drive, an endless lane through a forest that keeps growing, time trial against your own ghost, drift scoring, garage and photo mode
 - Three routes with a cedar forest, maples, a bamboo grove, a creek ford, a waterfall, shrine gates and a mountain ridge
 - Six kinds of weather and light, from sunbeams to a moonlit night
 - Twelve hidden stone lanterns
