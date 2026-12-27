@@ -33,7 +33,7 @@ void main(){
 export class Mist {
   constructor(late, map) {
     this.power = v(0);
-    this.mesh = airMesh(late, dotGeometry(1), { name: 'fx:mist', soft: true, order: 1, vertex: VERTEX, fragment: FRAGMENT, varyings: 'vec3 vRay', uniforms: { tMap: v(map.texture), uMapRect: v(map.rect), uPower: this.power } });
+    this.mesh = airMesh(late, dotGeometry(1), { name: 'fx:mist', soft: true, order: 1, vertex: VERTEX, fragment: FRAGMENT, varyings: 'vec3 vRay', uniforms: { tMap: map.uniform, uMapRect: v(map.rect), uPower: this.power } });
     this.show(0);
   }
   /** 0..1 */

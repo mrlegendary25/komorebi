@@ -117,7 +117,12 @@ void main(){
     #endif
     vPrev=(uPrevViewProj*vec4(before,1.)).xyw;
   #endif
+  #if defined(DYNAMIC)&&!defined(SCATTER)
+  // Kilometres from the origin a position is only good to a millimetre, and thin layers of the car would flicker through each other. Measured from its own centre every corner is off by the same.
+  gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*(mat3(modelMatrix)*v.pos+(w0-wp))+(viewMatrix*vec4(modelMatrix[3].xyz,1.)).xyz,1.);
+  #else
   gl_Position=projectionMatrix*viewMatrix*vec4(w0,1.);
+  #endif
 }`;
 
 const FRAG = (d) => /* glsl */`

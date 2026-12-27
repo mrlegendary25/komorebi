@@ -98,7 +98,7 @@ export function createFx(engine, layout, { pipes = PIPES } = {}) {
       const own = [leaves.mesh, clods.mesh, crumbs.mesh]; for (const m of own) m.removeFromParent(); engine.meshes = engine.meshes.filter(m => !own.includes(m)); if (engine.late === late) engine.late = null;
       for (const x of [leaves, clods, crumbs, rain, tracks, shape, map, puffs, late]) x.dispose();
     },
-    leaves, tracks, dust, exhaust,
+    leaves, tracks, dust, exhaust, map,
   };
   fx.setWeather('bedeckt'); late.warm();
   return fx;

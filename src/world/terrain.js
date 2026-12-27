@@ -46,9 +46,12 @@ export function createTerrain(engine, layout, baked = bakeAll(engine)) {
   const { extra, extraSize: en } = layout.masks, waterAt = (x, z) => extra[(Math.min(en - 1, Math.max(0, Math.floor((z + half) / layout.size * en))) * en + Math.min(en - 1, Math.max(0, Math.floor((x + half) / layout.size * en)))) * 4 + 2] / 255;
   const debris = new Debris(engine, { heightAt, half, leaves, waterAt, maskAt: maskSampler(layout.masks, half), masks: { uMaskTex: uniforms.uMaskTex, uExtraTex: uniforms.uExtraTex, uWorld: uniforms.uWorld } });
 
+  const home = { uMaskTex: own.masks, uExtraTex: own.extra, uWorld: uniforms.uWorld.value, half, heightAt, waterAt, maskAt: debris.maskAt }; let squares = null;
   return {
+    /** Shows other maps: { uMaskTex, uExtraTex, uWorld, half, heightAt, waterAt, maskAt, squares() }, null = the own ones again. */
+    show(other) { const m = other || home; squares = other?.squares || null; for (const k of ['uMaskTex', 'uExtraTex', 'uWorld']) uniforms[k].value = m[k]; debris.move(m); },
     ground, heightAt, leaves, tiles, uniforms, tree, debris, stats: { terrain: tree.stats, debris: debris.stats },
-    update(camera) { const n = engine.quality.relief; uRelief.value.set(n ? 9 : 0.01, Math.max(n, 1)); camera.updateMatrixWorld(); camera.updateProjectionMatrix(); tree.update(camera, engine.quality.lod); debris.update(camera); },
+    update(camera) { const n = engine.quality.relief; uRelief.value.set(n ? 9 : 0.01, Math.max(n, 1)); camera.updateMatrixWorld(); camera.updateProjectionMatrix(); if (squares) tree.updateSquares(camera, engine.quality.lod, squares()); else tree.update(camera, engine.quality.lod); debris.update(camera); },
     dispose() {
       debris.dispose();
       for (const m of [mesh, disc]) { engine.scene.remove(m); engine.meshes.splice(engine.meshes.indexOf(m), 1); m.geometry.dispose(); for (const k of ['main', 'pre', 'probe']) m.userData.mats[k]?.dispose(); }

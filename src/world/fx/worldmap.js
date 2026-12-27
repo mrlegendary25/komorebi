@@ -20,5 +20,6 @@ export function createWorldMap(layout) {
     }
   } else for (let i = 0; i < d.length; i += 4) d[i] = 200;
   const t = new THREE.DataTexture(d, n, n); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
-  return { texture: t, rect: new THREE.Vector4(-size / 2, -size / 2, size, size), dispose() { t.dispose(); } };
+  const even = new THREE.DataTexture(new Uint8Array([185, 0, 0, 70]), 1, 1); even.needsUpdate = true; const uniform = { value: t };
+  return { uniform, /** Off: litter everywhere, no water, slight hollows. For places that are not on the map. */ show(on) { uniform.value = on ? t : even; }, rect: new THREE.Vector4(-size / 2, -size / 2, size, size), dispose() { t.dispose(); even.dispose(); } };
 }

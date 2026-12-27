@@ -6,10 +6,16 @@ import { Pass } from './pass.js';
 
 const N = 512, LAYERS = 12, DLAYERS = 18, HMAX = 36;
 export class SkyVisibility {
-  constructor() {
-    const o = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping };
+  /** The three volumes of one world: how dense the crowns are, open sky, sunlight. */
+  volumes(wrap) {
+    const o = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, wrapS: wrap, wrapT: wrap };
     const mk = (d, format) => { const t = new THREE.WebGL3DRenderTarget(N, N, d, { ...o, format, type: THREE.UnsignedByteType }); t.texture.wrapR = THREE.ClampToEdgeWrapping; t.texture.colorSpace = THREE.NoColorSpace; return t; };
-    this.density = mk(DLAYERS, THREE.RedFormat); this.vis = mk(LAYERS, THREE.RGBAFormat); this.sun = mk(LAYERS, THREE.RedFormat);
+    return { density: mk(DLAYERS, THREE.RedFormat), vis: mk(LAYERS, THREE.RGBAFormat), sun: mk(LAYERS, THREE.RedFormat) };
+  }
+  /** Lights everything with these volumes from now on, null = those of the hand-made world. */
+  use(set) { Object.assign(this, set || this.home); G.uVisTex.value = this.vis.texture; G.uSunVisTex.value = this.sun.texture; this.visPass.u.tD.value = this.density.texture; }
+  constructor() {
+    this.home = this.volumes(THREE.ClampToEdgeWrapping); Object.assign(this, this.home);
     G.uVisTex.value = this.vis.texture; G.uSunVisTex.value = this.sun.texture; G.uVisH.value = HMAX;
     const common = `uniform sampler3D tD; uniform highp sampler2D uGroundTex; uniform sampler2D uLaneTex; uniform vec4 uVisRect,uGroundRect; uniform float uLayer; uniform vec3 uSunDir;
       float gh(vec2 p){ return texture(uGroundTex,(p-uGroundRect.xy)/uGroundRect.zw).r; }
@@ -30,19 +36,24 @@ export class SkyVisibility {
         o=vec4(T); }`, u);
   }
   /** crowns: Float32Array, 7 per crown: x, z, centre height above ground, radius, half height, density (1/m), unused */
-  bake(renderer, crowns) {
+  bake(renderer, crowns) { this.bakeDensity(renderer, crowns); this.bakeSky(renderer); this.bakeSun(renderer); }
+  /** Draws into every layer of a volume, only inside rect (x, y, width, height in texels) if there is one. */
+  _layers(renderer, target, rect, draw) {
+    target.scissorTest = !!rect; if (rect) target.scissor.set(...rect);
+    for (let i = 0; i < target.depth; i++) draw(i); target.scissorTest = false; target.scissor.set(0, 0, N, N);
+  }
+  bakeDensity(renderer, crowns, rect) {
     const n = crowns.length / 7, g = new THREE.InstancedBufferGeometry(); g.instanceCount = n;
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
     const ib = new THREE.InstancedInterleavedBuffer(crowns, 7); g.setAttribute('a', new THREE.InterleavedBufferAttribute(ib, 4, 0)); g.setAttribute('b', new THREE.InterleavedBufferAttribute(ib, 3, 4));
-    const m = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide,
+    const m = this.crown ??= new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide,
       uniforms: { uVisRect: G.uVisRect, uH: { value: 0 } },
       vertexShader: 'in vec3 position; in vec4 a; in vec3 b; uniform vec4 uVisRect; uniform float uH; out vec2 q; out float d; void main(){ q=position.xy; float y=(uH-a.z)/b.x; float s=1.-y*y; d=b.y; float r=a.w*sqrt(max(s,0.)); if(s<=0.) r=0.; vec2 p=(a.xy+position.xy*(r+(r>0.?1.:0.))-uVisRect.xy)/uVisRect.zw*2.-1.; gl_Position=vec4(p,0.,1.); }',
       fragmentShader: 'precision highp float; in vec2 q; in float d; out vec4 o; void main(){ float r=dot(q,q); if(r>1.) discard; o=vec4(d*(1.-r*r*.6)); }' });
     const s = new THREE.Scene(), mesh = new THREE.Mesh(g, m), c = new THREE.Camera(); mesh.frustumCulled = false; s.add(mesh);
-    for (let i = 0; i < DLAYERS; i++) { m.uniforms.uH.value = ((i + 0.5) / DLAYERS) * HMAX; renderer.setRenderTarget(this.density, i); renderer.setClearColor(0, 0); renderer.clear(); if (n) renderer.render(s, c); }
-    g.dispose(); m.dispose();
-    for (let i = 0; i < LAYERS; i++) { this.visPass.u.uLayer.value = i; this.visPass.render(renderer, this.vis, i); }
-    this.bakeSun(renderer);
+    this._layers(renderer, this.density, rect, i => { m.uniforms.uH.value = ((i + 0.5) / DLAYERS) * HMAX; renderer.setRenderTarget(this.density, i); renderer.setClearColor(0, 0); renderer.clear(); if (n) renderer.render(s, c); });
+    g.dispose();
   }
-  bakeSun(renderer) { for (let i = 0; i < LAYERS; i++) { this.sunPass.u.uLayer.value = i; this.sunPass.render(renderer, this.sun, i); } }
+  bakeSky(renderer, rect) { this._layers(renderer, this.vis, rect, i => { this.visPass.u.uLayer.value = i; this.visPass.render(renderer, this.vis, i); }); }
+  bakeSun(renderer, rect) { this._layers(renderer, this.sun, rect, i => { this.sunPass.u.uLayer.value = i; this.sunPass.render(renderer, this.sun, i); }); }
 }

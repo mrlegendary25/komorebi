@@ -105,7 +105,7 @@ export class LeafSim {
     this.renderer = renderer; this.at = 0;
     const make = () => { const t = new THREE.WebGLRenderTarget(LEAF_GRID, LEAF_GRID, { count: 4, type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false }); t.textures.forEach(x => { x.colorSpace = THREE.NoColorSpace; }); return t; };
     this.states = [make(), make()];
-    this.u = { ...G, tS0: v(null), tS1: v(null), tS2: v(null), tS3: v(null), tMap: v(map.texture), uMapRect: v(map.rect), tCar: v(null), uCarSize: v(new THREE.Vector3(1.98, 1.16, 4.66)), uCarMat: v(new THREE.Matrix4()), uCarVel: v(new THREE.Vector3()), uCenter: v(new THREE.Vector4(0, 0, 0, 1)), uDt: v(0), uNow: v(0), uFall: v(1), uGust: v(1), uTurn: v(0),
+    this.u = { ...G, tS0: v(null), tS1: v(null), tS2: v(null), tS3: v(null), tMap: map.uniform, uMapRect: v(map.rect), tCar: v(null), uCarSize: v(new THREE.Vector3(1.98, 1.16, 4.66)), uCarMat: v(new THREE.Matrix4()), uCarVel: v(new THREE.Vector3()), uCenter: v(new THREE.Vector4(0, 0, 0, 1)), uDt: v(0), uNow: v(0), uFall: v(1), uGust: v(1), uTurn: v(0),
       uWheelP: v([0, 1, 2, 3].map(() => new THREE.Vector4())), uWheelV: v([0, 1, 2, 3].map(() => new THREE.Vector4())) };
     this.material = new THREE.RawShaderMaterial({ name: 'fx:leafsim', glslVersion: THREE.GLSL3, uniforms: this.u, depthTest: false, depthWrite: false, vertexShader: 'in vec3 position; void main(){ gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: SIM });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));

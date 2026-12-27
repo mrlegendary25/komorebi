@@ -45,7 +45,7 @@ void main(){
 export class AirLife {
   constructor(late, map) {
     this.look = { dust: v(0), midges: v(0), flies: v(0) };
-    this.specks = airMesh(late, dotGeometry(MOTES + MIDGES + FIREFLIES), { name: 'fx:specks', order: 4, vertex: SPECK_VERTEX, fragment: SPECK_FRAGMENT, varyings: 'vec2 vP\nflat vec4 vGlow\nflat vec4 vSpot\nflat vec4 vShaft\nvec3 vRay', uniforms: { tMap: v(map.texture), uMapRect: v(map.rect), uDust: this.look.dust, uMidges: this.look.midges, uFlies: this.look.flies } });
+    this.specks = airMesh(late, dotGeometry(MOTES + MIDGES + FIREFLIES), { name: 'fx:specks', order: 4, vertex: SPECK_VERTEX, fragment: SPECK_FRAGMENT, varyings: 'vec2 vP\nflat vec4 vGlow\nflat vec4 vSpot\nflat vec4 vShaft\nvec3 vRay', uniforms: { tMap: map.uniform, uMapRect: v(map.rect), uDust: this.look.dust, uMidges: this.look.midges, uFlies: this.look.flies } });
     this.show({});
   }
   show({ dust = 0, midges = 0, flies = 0 }) { const l = this.look; l.dust.value = dust; l.midges.value = midges; l.flies.value = flies; this.specks.visible = dust + midges + flies > 0; }

@@ -67,6 +67,11 @@ export class Engine {
   /** edge: Uint8Array n*n over the same square as the ground, metres to the lane edge = v / 255 * 32 - 8. Twigs of materials with laneClear stay above the lanes. */
   setLanes(edge, n) { const t = new THREE.DataTexture(edge, n, n, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; G.uLaneTex.value = t; }
   setWeather(p) { this.sky.apply(this.renderer, p); this.shadows.force = true; if (this.skyBaked) this.skyvis.bakeSun(this.renderer); this.probe.warm = 0; this.post.reset = true; }
+  /** Puts everything on another ground: { ground (see setGround, wrap: it repeats), texture, rect, lanes, volumes }. null = back to the one from setGround and setLanes. */
+  useGround(other) {
+    this.own ??= { ground: this.ground, texture: G.uGroundTex.value, rect: G.uGroundRect.value.clone(), lanes: G.uLaneTex.value }; const m = other || this.own;
+    this.ground = m.ground; G.uGroundTex.value = m.texture; G.uGroundRect.value.copy(m.rect); G.uLaneTex.value = m.lanes; this.skyvis.use(other?.volumes); this.shadows.force = true; this.probe.warm = 0; this.post.reset = true;
+  }
   /** Keeps plants out of the line from the camera to this point. */
   sight(x, y, z, on) { G.uSight.value.set(x, y, z, on); }
   bakeVisibility(crowns) { for (let i = 5; i < crowns.length; i += 7) crowns[i] *= 0.5; /* light scatters from leaf to leaf, so a crown swallows less than its leaves cover */ this.skyvis.bake(this.renderer, crowns); this.skyBaked = true; this.shadows.force = true; this.probe.warm = 0; }
