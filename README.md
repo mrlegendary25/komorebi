@@ -12,7 +12,11 @@ The pictures here come from the trailer. It was rendered offline in 4K with the 
 
 ## Play
 
-Download `KOMOREBI.html` from the [latest release](https://github.com/Leonxlnx/komorebi/releases/latest) and open it with a double click. It is one file with no server and no network. It needs WebGL 2, so a current Chrome, Edge or Firefox, and a real graphics card helps a lot.
+**[Play KOMOREBI on claude.ai](https://claude.ai/artifact/AV8f7sBcorcrrtaCtFRTgq)**, right in the browser, with nothing to install. It needs WebGL 2, so a current Chrome, Edge or Firefox, and a real graphics card helps a lot.
+
+You can also [build it yourself](#build). That gives you `KOMOREBI.html`, one file that opens with a double click, with no server and no network. Photo mode can save its pictures there.
+
+This is a fork of [Leonxlnx/komorebi](https://github.com/Leonxlnx/komorebi) with Endless Drive and a garage of ten cars. The original game is in [its releases](https://github.com/Leonxlnx/komorebi/releases/latest).
 
 | Key | Action |
 |---|---|
