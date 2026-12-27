@@ -27,6 +27,27 @@ Download `KOMOREBI.html` from the [latest release](https://github.com/Leonxlnx/k
 
 A gamepad and touch work too. The interface is in English, German is in the settings.
 
+## Ten cars
+
+![Nine of the ten cars in the forest](docs/media/cars.jpg)
+
+| Car | | Power | Weight | 0 to 100 km/h | Top speed |
+|---|---|---|---|---|---|
+| **Hayate**, gale | open V12 racer | 740 hp | 1,460 kg | 3.8 s | 349 km/h |
+| **Tsubame**, swallow | flat six behind the seats | 362 hp | 1,190 kg | 3.9 s | 287 km/h |
+| **Shirasagi**, white heron | grand tourer of the sixties, small V12 | 300 hp | 1,120 kg | 5.1 s | 269 km/h |
+| **Suzume**, sparrow | tiny open two-seater | 125 hp | 690 kg | 6.2 s | 196 km/h |
+| **Yaiba**, blade | wedge of the seventies, V12 | 455 hp | 1,420 kg | 4.4 s | 300 km/h |
+| **Kitsune**, fox | rally car of the eighties, five-cylinder turbo | 531 hp | 1,110 kg | 3.0 s | 237 km/h |
+| **Shizuku**, droplet | streamliner of the thirties, supercharged straight eight | 211 hp | 1,360 kg | 6.9 s | 209 km/h |
+| **Arashi**, storm | endurance racer with twelve open trumpets | 450 hp | 860 kg | 3.4 s | 318 km/h |
+| **Raijin**, god of thunder | hybrid hypercar, V8 with two turbos | 1,253 hp | 1,450 kg | 2.1 s | 380 km/h |
+| **Hotaru**, firefly | electric, one motor per wheel | 1,924 hp | 2,080 kg | 2.2 s | 387 km/h |
+
+Speed and acceleration are measured, not made up: a script drives every car on flat asphalt in the game's own physics and writes down what it can do. Each car has its own engine, gearbox, tyres, weight and sound. Three of them drive all four wheels, and one only hums. Paint and rims are up to you.
+
+![The garage](docs/media/garage.jpg)
+
 ## Five levels of detail
 
 | Level | Made for |
@@ -48,7 +69,7 @@ Milliseconds per picture in the maple lane on an Apple M4 that also ran other pr
 
 ## What is in it
 
-- Free drive, an endless lane through a forest that keeps growing, time trial against your own ghost, drift scoring, garage and photo mode
+- Free drive, an endless lane through a forest that keeps growing, time trial against your own ghost, drift scoring, a garage with ten cars and photo mode
 - Three routes with a cedar forest, maples, a bamboo grove, a creek ford, a waterfall, shrine gates and a mountain ridge
 - Six kinds of weather and light, from sunbeams to a moonlit night
 - Twelve hidden stone lanterns
@@ -62,8 +83,8 @@ three.js is only the base for WebGL 2. On top of it sits an own renderer: shadow
 
 - **Plants** are modelled leaf by leaf and needle by needle, then photographed into texture arrays while the game starts.
 - **The landscape** is grown once by the build: lanes, erosion, creek, and the place of every plant.
-- **The car** has its own design and its own driving model with tyres, drivetrain and surfaces.
-- **The sound** is synthesised live: engine, tyres, forest, rain and music.
+- **The cars** are sculpted as mathematical solids and turned into triangles by a tool of this repository. One driving model with tyres, drivetrain and surfaces carries them all.
+- **The sound** is synthesised live: engines, tyres, forest, rain and music. An engine is a model of its valves and pipes, so a flat six, a five-cylinder turbo and a V12 sound the way they are built.
 
 [docs/CONTRACT.md](docs/CONTRACT.md) describes the units, the render core and the interfaces between the parts.
 
