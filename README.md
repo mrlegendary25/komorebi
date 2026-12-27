@@ -32,14 +32,19 @@ A gamepad and touch work too. The interface is in English, German is in the sett
 | Level | Made for |
 |---|---|
 | Low | computers without a real graphics card |
-| Medium | integrated graphics |
+| Medium | integrated graphics and the plain Apple M chips |
 | High | the look of Ultra in version 1.0 |
 | Ultra | graphics cards, with extra undergrowth |
 | Max | strong graphics cards, about three times the plant triangles of High |
 
-Auto picks a level at the start and corrects it while you play. You can fix one in the settings.
+Auto picks a level at the start and corrects it while you play. You can fix one in the settings. Every level has a budget of pixels: on a large screen about half as many are drawn per side as the finished picture has, the others come from the pictures before.
 
-High takes about half as long per picture as Ultra did in 1.0 and looks almost the same: 92 instead of 176 milliseconds in the maple lane at 1920 x 1080, on integrated graphics that were busy with other work. Max took 107 milliseconds there, Medium 82 and Low 56.
+Milliseconds per picture in the maple lane on an Apple M4 that also ran other programs. 60 pictures per second leave 16.7 for each:
+
+| Screen | Low | Medium | High | Ultra | Max |
+|---|---|---|---|---|---|
+| 1920 x 1080 | 7 | 15 | 17 | 17 | 21 |
+| 3840 x 2160 | 7 | 16 | 26 | 39 | 61 |
 
 ## What is in it
 
