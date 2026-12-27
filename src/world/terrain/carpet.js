@@ -23,7 +23,7 @@ const COLOURS = table([['tan', 3.6], ['orange', 2.4], ['rust', 5.0], ['brown', 5
 
 const LEAF = /* glsl */`
 precision highp sampler2DArray;
-uniform sampler2DArray uMaskTex; uniform sampler2D uExtraTex; uniform vec4 uWorld; uniform float uReach;
+uniform sampler2DArray uMaskTex; uniform sampler2D uExtraTex; uniform vec4 uWorld; uniform float uReach,uPerCell; // uPerCell: leaves in a full cell
 ${MAPLE_WAY}
 const int KINDS[64]=${KINDS}; const int COLOURS[64]=${COLOURS}; const vec2 SIZES[${LEAVES.length}]=vec2[${LEAVES.length}](${LEAVES.map(l => `vec2(${l.size},${l.half})`).join(',')}); // length, half width
 struct Leaf { vec2 at; vec4 h,g; float layer,size,half_,share,lane,grow,fall; }; // fall: colour of a fresh maple leaf, negative for a brown one
@@ -43,7 +43,7 @@ vec3 sheet(float u,float s,vec4 b,float ph){ float k=abs(b.x)<.05?.05:b.x, rr=b.
   float a=sin(r*u)/r, h=(1.-cos(r*u))/r+b.w*abs(u)+.045*(sin(s*8.3+ph)*cos(u*9.1+ph*1.7)*.5+sin(s*15.7+u*13.1+ph*2.3)*.3), tw=b.z*(s-.45), ca=cos(tw), sa=sin(tw); vec2 c=vec2(a*ca-h*sa,a*sa+h*ca);
   return vec3(c.x,(1.-cos(phi))/k+cos(phi)*c.y,sin(phi)/k-sin(phi)*c.y); }
 void vertexObject(inout Vertex v){
-  Leaf l=leafAt(v.origin,v.col.x,LEAVES_PER_CELL); if(l.grow<=0.){ v.pos=vec3(0.); vLayer=0.; vTint=vec3(0.); vLift=0.; return; }
+  Leaf l=leafAt(v.origin,v.col.x,uPerCell); if(l.grow<=0.){ v.pos=vec3(0.); vLayer=0.; vTint=vec3(0.); vLift=0.; return; }
   bool spray=l.layer>12.5; vec4 h=l.h,g=l.g; float ph=g.y*6.283; vec4 b=vec4((h.w+g.z-1.)*2.4,(fract(g.y*7.3)<.76?1.:-.7)*(.22+1.35*g.z*g.z)/l.half_,(fract(h.w*13.7)-.5)*2.2,0.); b.w=sign(b.y)*.6*fract(g.x*9.1); if(spray) b*=vec4(.6,.12,.6,0.);
   float u=(v.uv.x*2.-1.)*l.half_, s=v.uv.y; v.uv.x=clamp(u+.5,.002,.998); const float e=.04; vec3 p=sheet(u,s,b,ph), pu=sheet(u+e,s,b,ph)-p, ps=sheet(u,s+e,b,ph)-p, n=normalize(cross(ps,pu));
   // Most leaves lie, some stand on their edge against their neighbours.
@@ -55,7 +55,7 @@ void vertexObject(inout Vertex v){
 
 const ALPHA = 'float alphaAt(){ return mipAlpha(texture(tLeafC,vec3(vUV,vLayer)).a,vUV,vec2(256.)); }';
 const SURFACE = /* glsl */`
-void surface(inout Surface s){ vec4 c=texture(tLeafC,vec3(vUV,vLayer),uMip), n=texture(tLeafN,vec3(vUV,vLayer),uMip); vec3 N=normalize(vN); bool back=!gl_FrontFacing; if(back) N=-N;
+void surface(inout Surface s){ vec4 c=texture(tLeafC,vec3(vUV,vLayer),gMip), n=texture(tLeafN,vec3(vUV,vLayer),gMip); vec3 N=normalize(vN); bool back=!gl_FrontFacing; if(back) N=-N;
   float up=saturate(vLift/.034); s.albedo=c.rgb*vTint*(back?vec3(1.12,1.1,1.08):vec3(1.))*mix(.56,1.18,smoothstep(.05,.95,up)); // rims that curl up are dry and light, what lies on the soil is damp
   s.normal=cardNormal(vec2(n.r,1.-n.g),N,normalize(vTan.xyz),back?-.7:1.); s.roughness=.9; s.f0=.025;
   s.ao=mix(back?.24:.36,1.,up); }`; // no light through the blade: the core would treat it like a leaf deep in a crown
@@ -63,7 +63,7 @@ void surface(inout Surface s){ vec4 c=texture(tLeafC,vec3(vUV,vLayer),uMip), n=t
 // Soft darkness below each leaf. Multiplies what is already there, before the air pass.
 const CONTACT_VERT = /* glsl */`in vec3 position; in vec4 color; in vec4 iA,iB; uniform mat4 viewMatrix,projectionMatrix; uniform sampler2D uGroundTex; uniform vec4 uGroundRect; uniform vec3 uCam; out vec2 q; out float vA;
 ${ON_MESH}`;
-const CONTACT_MAIN = /* glsl */`void main(){ Leaf l=leafAt(iA.xyz,color.x,LEAVES_PER_CELL); float yaw=l.g.y*6.283+l.h.x*6.283,c=cos(yaw),s=sin(yaw); q=position.xz; vec2 o=position.xz*vec2(l.half_*1.35,.54)*l.size*l.grow+vec2(0.,.05*l.size), p=l.at+vec2(o.x*c+o.y*s,-o.x*s+o.y*c); float d=distance(iA.xyz,uCam);
+const CONTACT_MAIN = /* glsl */`void main(){ Leaf l=leafAt(iA.xyz,color.x,uPerCell); float yaw=l.g.y*6.283+l.h.x*6.283,c=cos(yaw),s=sin(yaw); q=position.xz; vec2 o=position.xz*vec2(l.half_*1.35,.54)*l.size*l.grow+vec2(0.,.05*l.size), p=l.at+vec2(o.x*c+o.y*s,-o.x*s+o.y*c); float d=distance(iA.xyz,uCam);
   vA=l.grow*.62*(1.-smoothstep(FADE*.55,FADE,d)); gl_Position=projectionMatrix*viewMatrix*vec4(p.x,meshHeight(p)+.0012+d*.0002,p.y,1.); }`;
 const CONTACT_FRAG = 'precision highp float; in vec2 q; in float vA; layout(location=0) out vec4 o; void main(){ float a=max(0.,1.-dot(q,q)); o=vec4(vec3(1.-a*a*vA),1.); }';
 
@@ -84,17 +84,17 @@ export class Carpet {
     // levels: leaves drawn, quads per leaf, end of the range in metres
     const levels = { leaf: [DENSE, [[36, 4, 4, 2.4, 80], [36, 2, 3, 4.6, 130], [36, 2, 2, 7.6, 240], [24, 2, 1, 11.8, 420], [12, 2, 1, REACH, 1200]]], stray: [SPARSE, [[8, 4, 6, 3, 90], [8, 2, 3, 7.6, 300], [6, 2, 1, REACH, 1400]]] };
     this.kinds = Object.entries(levels).map(([name, [per, lods]]) => {
-      const shared = { ...masks, uReach: this.uReach }, defines = { LEAVES_PER_CELL: per.toFixed(1) };
-      const mat = createMaterial({ name, scatter: true, side: 'double', attrs: ['uv', 'color'], varyings: 'flat vec3 vTint; flat float vLayer; float vLift;', uniforms: { ...shared, tLeafC: { value: atlas.color }, tLeafN: { value: atlas.normal }, uTints: { value: Object.values(TINTS).map(t => new THREE.Vector3(...t)) } }, uniformsGLSL: 'precision highp sampler2DArray; uniform sampler2DArray tLeafC,tLeafN;', vertexDecl: `uniform vec3 uTints[${NAMES.length}]; ${LEAF}`, vertex: VERTEX, alpha: BAKE_GLSL + ALPHA, surface: SURFACE, defines: { POROUS: 1, RECEIVE_CAR_AO: 1, ...defines }, probe: false, shadow: false });
+      const shared = { ...masks, uReach: this.uReach, uPerCell: { value: per } };
+      const mat = createMaterial({ name, scatter: true, side: 'double', attrs: ['uv', 'color'], varyings: 'flat vec3 vTint; flat float vLayer; float vLift;', uniforms: { ...shared, tLeafC: { value: atlas.color }, tLeafN: { value: atlas.normal }, uTints: { value: Object.values(TINTS).map(t => new THREE.Vector3(...t)) } }, uniformsGLSL: 'precision highp sampler2DArray; uniform sampler2DArray tLeafC,tLeafN;', vertexDecl: `uniform vec3 uTints[${NAMES.length}]; ${LEAF}`, vertex: VERTEX, alpha: BAKE_GLSL + ALPHA, surface: SURFACE, defines: { POROUS: 1, RECEIVE_CAR_AO: 1 }, probe: false, shadow: false });
       let from = 0; const lists = lods.map(([count, nu, nv, to, cap], i) => {
         const list = new List(Math.ceil(cap * MOST ** 2 * 1.15)), geometry = leaves(count, nu, nv); Object.assign(list, { from, to, tris: geometry.index.count / 3 }); from = to;
         const mesh = applyMaterial(new THREE.Mesh(list.geometry(geometry)), mat, { probe: false, shadow: false }); mesh.frustumCulled = false; mesh.name = `debris:${name}:${i}`; mesh.renderOrder = 6 + i; engine.addMesh(mesh); list.meshes.push(mesh);
-        if (to <= FADE) list.meshes.push(this._contact(list, leaves(count, 1, 1), shared, defines)); return list; });
+        if (to <= FADE) list.meshes.push(this._contact(list, leaves(count, 1, 1), shared)); return list; });
       return { name, lists, reach: REACH };
     });
   }
-  _contact(list, geometry, uniforms, defines) {
-    const m = new THREE.Mesh(list.geometry(geometry), new THREE.RawShaderMaterial({ name: 'leafContact', glslVersion: THREE.GLSL3, defines: { ...defines, FADE: FADE.toFixed(2) }, vertexShader: `precision highp float; precision highp int; precision highp sampler2D; ${COMMON}${CONTACT_VERT}${LEAF}${CONTACT_MAIN}`, fragmentShader: CONTACT_FRAG, uniforms: { ...uniforms, uGroundTex: G.uGroundTex, uGroundRect: G.uGroundRect, uCam: G.uCam }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor }));
+  _contact(list, geometry, uniforms) {
+    const m = new THREE.Mesh(list.geometry(geometry), new THREE.RawShaderMaterial({ name: 'leafContact', glslVersion: THREE.GLSL3, defines: { FADE: FADE.toFixed(2) }, vertexShader: `precision highp float; precision highp int; precision highp sampler2D; ${COMMON}${CONTACT_VERT}${LEAF}${CONTACT_MAIN}`, fragmentShader: CONTACT_FRAG, uniforms: { ...uniforms, uGroundTex: G.uGroundTex, uGroundRect: G.uGroundRect, uCam: G.uCam }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor }));
     m.frustumCulled = false; m.userData.mats = { blend: true }; m.layers.set(LAYER.TRANSPARENT); m.matrixAutoUpdate = false; this.engine.scene.add(m); return m;
   }
   /** What a cell holds: 0 nothing, 1 a few single leaves (lane), 2 the full carpet. */

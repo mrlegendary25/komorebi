@@ -8,7 +8,7 @@ import { woodGeometry } from './broadleaf/wood.js';
 import { bakeLeafCards, BRANCH_SCALE } from './broadleaf/leaves.js';
 import { bakeBark, BARK, BARK_TILE } from './broadleaf/bark.js';
 import { barkMaterial, leafMaterial, impostorMaterial } from './broadleaf/materials.js';
-import { bakeBook, impostorQuad } from './broadleaf/impostor.js';
+import { bakeBook, impostorStrip } from './broadleaf/impostor.js';
 
 const COVERAGE = [1.2, 0.95]; // area of the merged cards of LOD1 and LOD2, measured against LOD0
 const WOOD = [
@@ -45,19 +45,19 @@ export function buildBroadleaf(engine, { only = null } = {}) {
     return { name, id: `${name}${i}`, sp, ...t, wood, leaf };
   }));
 
-  const book = bakeBook(engine.renderer, trees.map(t => ({ ...t, leaf: t.leaf[2], wood: t.wood[1], cards: cards.far, bark }))), quad = impostorQuad(), out = {}, tris = g => g.index.count / 3;
+  const book = bakeBook(engine.renderer, trees.map(t => ({ ...t, leaf: t.leaf[2], wood: t.wood[1], cards: cards.far, bark }))), out = {}, tris = g => g.index.count / 3;
   trees.forEach((t, i) => {
-    const { sp, id, wood, leaf } = t, mBark = barkMaterial(`${id}:bark`, sp, bark), mNear = leafMaterial(`${id}:leaf`, sp, cards.near), mFar = leafMaterial(`${id}:spray`, sp, cards.far), far = join(leaf[2], wood[2]);
+    const { sp, id, wood, leaf } = t, mBark = barkMaterial(`${id}:bark`, sp, bark), mNear = leafMaterial(`${id}:leaf`, sp, cards.near), mFar = leafMaterial(`${id}:spray`, sp, cards.far), far = join(leaf[2], wood[2]), strip = impostorStrip({ leaf: leaf[2], wood: wood[1] }, book.pages[i]);
     const variant = {
       lods: [
         { parts: [{ geometry: wood[0], material: mBark }, { geometry: leaf[0], material: mNear }], dist: sp.dist[0] },
         { parts: [{ geometry: wood[1], material: mBark }, { geometry: leaf[1], material: mNear }], dist: sp.dist[1] },
         { parts: [{ geometry: far, material: mFar }], dist: sp.dist[2] },
-        { parts: [{ geometry: quad, material: impostorMaterial(`${id}:book`, sp, book, book.pages[i]) }], dist: sp.dist[3] },
+        { parts: [{ geometry: strip, material: impostorMaterial(`${id}:book`, sp, book, book.pages[i]) }], dist: sp.dist[3] },
       ],
       radius: t.radius, height: t.height, trunkRadius: sp.trunkRadius, crown: crownOf(t),
       shadow: { lods: sp.crownRadius > 2.2 ? [null, 2, 2] : [null, 2, null] }, probe: { lod: 2, dist: sp.crownRadius > 2.2 ? 45 : 22 }, fade: 0.16, cap: [96, 384, 1600, 12000],
-      tris: [tris(wood[0]) + tris(leaf[0]), tris(wood[1]) + tris(leaf[1]), tris(far), 2],
+      tris: [tris(wood[0]) + tris(leaf[0]), tris(wood[1]) + tris(leaf[1]), tris(far), tris(strip)],
     };
     (out[t.name] ||= []).push(variant);
   });

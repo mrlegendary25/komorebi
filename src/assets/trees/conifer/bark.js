@@ -77,7 +77,7 @@ void bake(inout Bake b){
 /** -> { color, normal } arrays, layer = BARK.sugi | BARK.hinoki, b = height inside RELIEF, a = occlusion */
 export function bakeBark(renderer) {
   const mat = bakeMaterial(BARK_BAKE), cam = bakeCamera(BARK_TILE.w, BARK_TILE.h, { near: 0, far: RELIEF });
-  const t = bakeArray(renderer, { width: 1024, height: 1024, layers: 2, ss: 2, bleed: 0, wrap: true, anisotropy: 16, layer: i => ({ object: new THREE.Mesh(barkTile(['sugi', 'hinoki'][i], 11 + i), mat), camera: cam }) });
+  const t = bakeArray(renderer, { width: 1024, height: 1024, layers: 2, ss: 2, bleed: 0, wrap: true, anisotropy: 4, layer: i => ({ object: new THREE.Mesh(barkTile(['sugi', 'hinoki'][i], 11 + i), mat), camera: cam }) });
   mat.dispose(); return bakeOcclusion(renderer, t, { radius: 0.022, gain: RELIEF / 0.022, wrap: true, aspect: BARK_TILE.w / BARK_TILE.h });
 }
 

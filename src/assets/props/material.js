@@ -22,7 +22,7 @@ vec3 mossTone(vec3 c){ c*=mix(vec3(.60,.62,.62),vec3(1.05,.98,.80),fbm(vWP.xz*.9
 void addMoss(inout Surface s,vec3 G,float amount,float h,float cavity){
   float up=smoothstep(-.15,.85,G.y), n=fbm(vWP.xz*2.3+vWP.y*1.7), n2=vnoise3(vWP*23.), n3=fbm(vWP.xz*9.+vWP.y*7.);
   float m=amount*(.14+1.15*up)+(1.-cavity)*.30*step(.01,amount)-.70+n*.55+(n3-.5)*.50+(n2-.5)*.24+(1.-h)*.22; m=smoothstep(.10,.34,m)*step(.004,amount);
-  vec2 uv=wallUV(G)/${f(SIZE[L.moss])}; vec4 c=texture(tCol,vec3(uv,${f(L.moss)})), q=texture(tNrm,vec3(uv,${f(L.moss)}));
+  vec2 uv=wallUV(G)/${f(SIZE[L.moss])}; vec4 c=texture(tCol,vec3(uv,${f(L.moss)}),gMip), q=texture(tNrm,vec3(uv,${f(L.moss)}),gMip);
   vec3 col=mossTone(c.rgb);
   s.albedo=mix(s.albedo*mix(1.,.62,smoothstep(.0,.4,m)*(1.-m)),col,m); vec3 T=abs(G.y)>.67?vec3(1.,0.,0.):vec3(abs(G.x)>abs(G.z)?0.:1.,0.,abs(G.x)>abs(G.z)?1.:0.);
   s.normal=normalize(mix(s.normal,bump(q.rg,G,T,1.,.9),m)); s.roughness=mix(s.roughness,.95,m); s.ao*=mix(1.,.45+.55*q.a,m); s.sheen=mix(s.sheen,.5,m);
@@ -34,25 +34,21 @@ void addGround(inout Surface s,vec3 G,float reach,float green){
   s.albedo=mix(s.albedo,soil*(.55+.9*fbm(vWP.xz*31.+vWP.y*27.)),k*(.55+.35*saturate(G.y))); s.roughness=mix(s.roughness,.95,k); s.ao*=mix(1.,.72,k);
 }`;
 
-const PARAMS = /* glsl */`in vec4 aMat; in vec4 aTxt; uniform sampler2D tParam; uniform vec4 uBase; float groundHeight(vec2 p);`;
+const PARAMS = /* glsl */`in vec4 aMat; in vec4 aTxt; uniform sampler2D tParam; uniform vec4 uBase; float groundHeight(vec2 p);`, KIND = 'uniform vec3 uKindOf;'; // height of soil splashes, share by which it follows the ground, 1 = every instance has numbers of its own in tParam
 const VERTEX = /* glsl */`
 void stretchAlong(inout float x,float base,float want,float keep){ float c=base*.5-keep, w=want*.5-keep, a=abs(x); x=sign(x)*(a<c?a*w/c:a+w-c); }
 void vertexObject(inout Vertex v){
   vMat=aMat; vTxt=aTxt; vPar=vec4(0.); vRow=vec4(-1.); int part=int(aMat.w+.5);
-  #ifdef PER_INSTANCE
-  int id=int(v.seed*4096.)*3; vec4 a=texelFetch(tParam,ivec2(id%96,id/96),0); vPar=texelFetch(tParam,ivec2(id%96+1,id/96),0); vRow=texelFetch(tParam,ivec2(id%96+2,id/96),0);
+  if(uKindOf.z>.5){ int id=int(v.seed*4096.)*3; vec4 a=texelFetch(tParam,ivec2(id%96,id/96),0); vPar=texelFetch(tParam,ivec2(id%96+1,id/96),0); vRow=texelFetch(tParam,ivec2(id%96+2,id/96),0);
   if(uBase.x>0.) stretchAlong(v.pos.x,uBase.x,a.x,.42);
   if(uBase.y>0.){ float y=v.pos.y; v.pos.y=y<.7?y:y<uBase.y*.7?.7+(y-.7)*(a.y-uBase.y*.3-.7)/(uBase.y*.7-.7):y+a.y-uBase.y; }
   if(uBase.z>0.){ v.pos.z*=a.z/uBase.z; v.pos.y+=v.pos.z*a.w; }
-  int off=int(vPar.w+.5); bool hide=part>=${PART.endpost}&&part<=${PART.notch}&&((off>>(part==${PART.ropeCloth}?${PART.rope - PART.endpost}:part-${PART.endpost}))&1)==0; if(hide) v.pos=vec3(0.,-3.,0.);
-  #endif
+  int off=int(vPar.w+.5); bool hide=part>=${PART.endpost}&&part<=${PART.notch}&&((off>>(part==${PART.ropeCloth}?${PART.rope - PART.endpost}:part-${PART.endpost}))&1)==0; if(hide) v.pos=vec3(0.,-3.,0.); }
 }
 vec3 vertexWorld(vec3 wp,Vertex v,float t){
   int part=int(aMat.w+.5);
   if(part==${PART.cloth}||part==${PART.ropeCloth}) wp+=windOffset(wp,.05*aMat.y/255.,.014*aMat.y/255.,v.seed+aTxt.x,t);
-  #ifdef CONFORM
-  float k=CONFORM; wp.y+=(groundHeight(wp.xz)-v.origin.y)*k;
-  #endif
+  if(uKindOf.y>0.) wp.y+=(groundHeight(wp.xz)-v.origin.y)*uKindOf.y;
   return wp;
 }`;
 
@@ -60,7 +56,7 @@ const SURFACE = COMMON + /* glsl */`
 uniform sampler2D tText; uniform float uNight; uniform vec2 uFire;
 void surface(inout Surface s){
   int layer=int(vMat.x+.5), part=int(vMat.w+.5); vec4 look=LOOK[layer]; vec3 G=s.normal, uvw=vec3(vUV,float(layer)); float dist=distance(uCam,vWP), wear=vMat.y/255., moss=vMat.z/255., age=vTxt.w, ao=min(vCol.a*2.,1.);
-  vec4 c=texture(tCol,uvw), n=texture(tNrm,uvw); vec2 rg=n.rg; rg+=(texture(tNrm,vec3(vUV*4.7+.37,float(layer))).rg-.5)*.45*smoothstep(7.,2.,dist);
+  vec4 c=texture(tCol,uvw,gMip), n=texture(tNrm,uvw,gMip); vec2 rg=n.rg; rg+=(texture(tNrm,vec3(vUV*4.7+.37,float(layer)),gMip).rg-.5)*.45*smoothstep(7.,2.,dist);
   s.albedo=c.rgb; s.roughness=look.x; s.sheen=look.w; s.ao=n.a*ao; s.normal=bump(rg,G,vTan.xyz,vTan.w,look.y);
   bool wood=layer<=${L.end}, stone=layer==${L.granite}||layer==${L.rock}; float big=fbm(vWP.xz*1.3+vWP.y*.9+vSeed*37.);
   if(wood){ // sun and rain bleach the raised grain to silver, sheltered faces stay honey coloured
@@ -81,9 +77,7 @@ void surface(inout Surface s){
     float slot=floor(vTxt.z*8.+.5), row=slot<1.?vRow.x:slot<2.?vRow.y:slot<3.?vRow.z:vRow.w; if(row>=0.){ vec2 t=vTxt.xy; vec4 R=row>999.?vec4(0.,2./3.,1.,1./3.):vec4(mod(row,2.)*.5,floor(row*.5)/24.,.5,1./24.); vec2 g=R.xy+t*R.zw; vec2 ink=texture(tText,g).rg; float keep=smoothstep(.12,.45,n.b+(big-.5)*.5+.12); float k=ink.r*keep*.86, r=ink.g*keep*.8; s.albedo=mix(s.albedo,vec3(.020,.017,.015),k); s.albedo=mix(s.albedo,vec3(.26,.045,.025),r); s.roughness=mix(s.roughness,.6,k); s.ao*=1.-.25*k; }
   }
   if(layer!=${L.moss}&&moss>0.) addMoss(s,G,moss,n.b*look.z+1.-look.z,ao);
-  #ifdef GROUND_REACH
-  addGround(s,G,GROUND_REACH,stone?1.:.45);
-  #endif
+  if(uKindOf.x>0.) addGround(s,G,uKindOf.x,stone?1.:.45);
   float lit=vPar.x*(.82+.18*sin(uFire.x*7.+vSeed*50.)*sin(uFire.x*3.1+vSeed*90.)); vec3 warm=vec3(1.,.47,.15);
   if(part==${PART.fire}){ vec2 q=vTxt.xy; float core=exp(-dot(q-vec2(.5,.36),q-vec2(.5,.36))*7.); s.albedo=mix(s.albedo,vec3(.55,.42,.27),.6); s.trans=vec3(.30,.20,.11); s.emissive=warm*lit*uFire.y*(.55+3.2*core); }
   if(part==${PART.inner}) s.emissive=s.albedo*warm*lit*uFire.y*2.6*ao;
@@ -99,22 +93,21 @@ export class PropMaterials {
   }
   /** Prop surface. base: nominal size [w, h, length] that instances stretch; reach: height of soil splashes; conform: 0..1 follows the ground. */
   prop({ name, base = null, perInstance = false, reach = 0.09, conform = 0, side } = {}) {
-    const defines = { POROUS: 1, ...(perInstance ? { PER_INSTANCE: 1 } : {}), ...(reach ? { GROUND_REACH: f(reach) } : {}), ...(conform ? { CONFORM: f(conform) } : {}) };
-    return createMaterial({ name: `prop:${name}`, scatter: true, attrs: ['uv', 'color', 'tangent'], defines, side, uniforms: { ...this.uniforms, uBase: { value: new THREE.Vector4(...(base || [0, 0, 0]), 0) } }, vertexDecl: PARAMS, varyings: 'vec4 vMat; vec4 vTxt; flat vec4 vPar; flat vec4 vRow;', vertex: VERTEX, surface: SURFACE });
+    return createMaterial({ name: `prop:${name}`, scatter: true, attrs: ['uv', 'color', 'tangent'], defines: { POROUS: 1 }, side, uniforms: { ...this.uniforms, uBase: { value: new THREE.Vector4(...(base || [0, 0, 0]), 0) }, uKindOf: { value: new THREE.Vector3(reach, conform, perInstance ? 1 : 0) } }, uniformsGLSL: KIND, vertexDecl: PARAMS, varyings: 'vec4 vMat; vec4 vTxt; flat vec4 vPar; flat vec4 vRow;', vertex: VERTEX, surface: SURFACE });
   }
-  /** Natural stone: two projections picked by the normal, so every instance shows other parts of the texture. color: tint, occlusion. */
-  stone({ name, conform = 0, scale = 1 } = {}) {
-    return createMaterial({ name: `stone:${name}`, scatter: true, attrs: ['uv', 'color'], defines: { POROUS: 1, RECEIVE_CAR_AO: 1, ...(conform ? { CONFORM: f(conform) } : {}) }, uniforms: this.uniforms, uniformsGLSL: '', vertexDecl: 'float groundHeight(vec2 p);',
-      vertex: conform ? 'vec3 vertexWorld(vec3 wp,Vertex v,float t){ wp.y+=(groundHeight(wp.xz)-v.origin.y)*CONFORM; return wp; }' : '',
+  /** Natural stone: two projections picked by the normal, so every instance shows other parts of the texture. color: tint, occlusion. wet: 0..1, as wet in every weather. */
+  stone({ name, conform = 0, scale = 1, wet } = {}) {
+    return createMaterial({ name: `stone:${name}`, scatter: true, attrs: ['uv', 'color'], defines: { POROUS: 1, RECEIVE_CAR_AO: 1 }, uniforms: { ...this.uniforms, uKindOf: { value: new THREE.Vector3(1 / (SIZE[L.rock] * 0.9 * scale), conform, 0) }, ...(wet === undefined ? {} : { uWet: { value: wet } }) }, uniformsGLSL: 'uniform vec3 uKindOf;', vertexDecl: 'float groundHeight(vec2 p);', // here x: tiles per metre
+      vertex: 'vec3 vertexWorld(vec3 wp,Vertex v,float t){ if(uKindOf.y>0.) wp.y+=(groundHeight(wp.xz)-v.origin.y)*uKindOf.y; return wp; }',
       surface: COMMON + /* glsl */`
       void side3(vec3 p,vec3 G,float k,float layer,out vec4 c,out vec4 n,out vec3 N){ // the two strongest axes, blended
         vec3 a=abs(G); vec2 u0,u1; vec3 T0,B0,T1,B1; float w0,w1; float o=vSeed*7.;
         if(a.x<a.y&&a.x<a.z){ u0=p.xz+o; T0=vec3(1.,0.,0.); B0=vec3(0.,0.,1.); w0=a.y; u1=p.xy+o; T1=vec3(1.,0.,0.); B1=vec3(0.,1.,0.); w1=a.z; }
         else if(a.y<a.z){ u0=p.zy+o; T0=vec3(0.,0.,1.); B0=vec3(0.,1.,0.); w0=a.x; u1=p.xy+o; T1=vec3(1.,0.,0.); B1=vec3(0.,1.,0.); w1=a.z; }
         else { u0=p.zy+o; T0=vec3(0.,0.,1.); B0=vec3(0.,1.,0.); w0=a.x; u1=p.xz+o; T1=vec3(1.,0.,0.); B1=vec3(0.,0.,1.); w1=a.y; }
-        w0=pow(w0,6.); w1=pow(w1,6.); w0/=w0+w1; w1=1.-w0; vec3 px=dFdx(p),py=dFdy(p); vec2 x0=vec2(dot(px,T0),dot(px,B0))*k,y0=vec2(dot(py,T0),dot(py,B0))*k,x1=vec2(dot(px,T1),dot(px,B1))*k,y1=vec2(dot(py,T1),dot(py,B1))*k; vec3 q0=vec3(u0*k,layer),q1=vec3(u1*k,layer);
+        w0=pow(w0,6.); w1=pow(w1,6.); w0/=w0+w1; w1=1.-w0; vec3 px=dFdx(p)*exp2(gMip),py=dFdy(p)*exp2(gMip); vec2 x0=vec2(dot(px,T0),dot(px,B0))*k,y0=vec2(dot(py,T0),dot(py,B0))*k,x1=vec2(dot(px,T1),dot(px,B1))*k,y1=vec2(dot(py,T1),dot(py,B1))*k; vec3 q0=vec3(u0*k,layer),q1=vec3(u1*k,layer);
         c=textureGrad(tCol,q0,x0,y0)*w0+textureGrad(tCol,q1,x1,y1)*w1; vec4 n0=textureGrad(tNrm,q0,x0,y0),n1=textureGrad(tNrm,q1,x1,y1); n=n0*w0+n1*w1; vec2 t0=(n0.rg*2.-1.)*w0,t1=(n1.rg*2.-1.)*w1; N=T0*t0.x+B0*t0.y+T1*t1.x+B1*t1.y; }
-      void surface(inout Surface s){ vec3 G=s.normal; vec4 c,n,c2,n2; vec3 d,d2; float ao=min(vCol.a*2.,1.), edge=vUV.x, dist=distance(uCam,vWP); side3(vWP,G,${f(1 / (SIZE[L.rock] * 0.9 * scale))},${f(L.rock)},c,n,d); side3(vWP,G,${f(4.1 / SIZE[L.rock])},${f(L.rock)},c2,n2,d2);
+      void surface(inout Surface s){ vec3 G=s.normal; vec4 c,n,c2,n2; vec3 d,d2; float ao=min(vCol.a*2.,1.), edge=vUV.x, dist=distance(uCam,vWP); side3(vWP,G,uKindOf.x,${f(L.rock)},c,n,d); side3(vWP,G,${f(4.1 / SIZE[L.rock])},${f(L.rock)},c2,n2,d2);
         float big=fbm(vWP.xz*.8+vWP.y+vSeed*31.); s.albedo=c.rgb*mix(1.,.55+luma(c2.rgb)*3.1,.55); s.albedo*=mix(vec3(.62,.66,.70),vec3(1.10,1.02,.90),saturate(vSeed*.8+big*.5-.15)); s.normal=normalize(G+d*1.25+d2*.55*smoothstep(12.,3.,dist)); s.roughness=.86-.14*n2.b; s.ao=ao*n.a;
         s.albedo*=mix(vec3(.50,.46,.40),vec3(1.),smoothstep(.15,.7,ao)); s.albedo=mix(s.albedo,s.albedo*1.35,edge*.6*n.b);
         float wall=1.-smoothstep(.3,.7,abs(G.y)); s.albedo*=1.-wall*smoothstep(.5,.8,streak(G,17.,1.6))*.32;

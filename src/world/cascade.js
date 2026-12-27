@@ -55,9 +55,6 @@ function rockFace(lod, S, drop, ground) {
   return pack(k);
 }
 
-/** The stone material of the forest, but soaked by the spray in every weather. */
-function soaked(set, wet) { for (const m of [set.main, set.probe]) if (m) m.uniforms = { ...m.uniforms, uWet: { value: wet } }; return { ...set, withLod: r => soaked(set.withLod(r), wet) }; }
-
 // Strands of the two stages: [centre, width, density].
 const UPPER = [[-1.5, 1.15, 0.95], [0.25, 1.45, 1], [1.85, 0.7, 0.75], [-2.2, 0.35, 0.4], [0.95, 0.35, 0.45]], LOWER = [[-1.95, 0.8, 0.6], [-0.95, 1.5, 1], [0.35, 0.7, 0.5], [1.35, 1.25, 0.9], [2.15, 0.45, 0.4], [-0.25, 0.5, 0.5]];
 const ACROSS = 8, G = 9.81;
@@ -103,13 +100,13 @@ const veilMaterial = () => createMaterial({
 export function createCascade(engine, layout, boulders) {
   const f = layout.creek.fall; if (!f) return null;
   const S = shape(f.drop), X = (x, z) => f.x + f.tz * x + f.tx * z, Z = (x, z) => f.z - f.tx * x + f.tz * z, ground = (x, z) => layout.terrainAt(X(x, z), Z(x, z)) - f.pool, yaw = Math.atan2(f.tx, f.tz), r = rng(77);
-  const stone = soaked(propKit(engine).mats.stone({ name: 'fall' }), 0.85), lods = [0, 1, 2].map(l => ({ parts: [{ geometry: rockFace(l, S, f.drop, ground), material: stone }], dist: [30, 80, 260][l] }));
+  const stone = propKit(engine).mats.stone({ name: 'fall', wet: 0.85 }) /* soaked by the spray in every weather */, lods = [0, 1, 2].map(l => ({ parts: [{ geometry: rockFace(l, S, f.drop, ground), material: stone }], dist: [30, 80, 260][l] }));
   engine.scatter.add({ name: 'fallrock', instances: new Float32Array([f.x, f.pool, f.z, 1, yaw, 0, 0, 0.62]), radius: HALF + 5, height: f.drop + 2, lods, fade: 0.12, shadow: { lods: [1, 1, 2] }, probe: { lod: 2, dist: 60 } });
   // Wet blocks that fell from the step: below the veils, around the pool and at its outflow. [across, downstream, size]
   const lists = boulders.map(() => []);
   [[-3.4, 3.4, 1.15], [3.3, 3.2, 1.35], [0.2, 3.1, 0.62], [-1.75, 3.5, 0.5], [2.1, 3.9, 0.55], [-4.3, 5.6, 0.9], [4.4, 5.9, 0.75], [-3.5, 8.6, 0.6], [3.9, 9.3, 1.05], [-1.2, 10.2, 0.55], [1.3, 11.4, 0.7], [-2.7, 12.2, 1.0], [-3.1, -1.6, 0.8], [3.0, -1.9, 0.7]].forEach(([x, z, s], i) => {
     lists[i % lists.length].push(X(x, z), f.pool + Math.max(ground(x, z), -0.75) - 0.12 * s, Z(x, z), s, r() * 6.28, r.range(-0.15, 0.15), r.range(-0.15, 0.15), r()); });
-  boulders.forEach((v, i) => engine.scatter.add({ ...v, name: `fallstone${i}`, instances: new Float32Array(lists[i]), lods: v.lods.map(l => ({ ...l, parts: l.parts.map(p => ({ ...p, material: soaked(p.material, 0.85) })) })) }));
+  boulders.forEach((v, i) => engine.scatter.add({ ...v, name: `fallstone${i}`, instances: new Float32Array(lists[i]), lods: v.lods.map(l => ({ ...l, parts: l.parts.map(p => ({ ...p, material: stone })) })) }));
   const mesh = new THREE.Mesh(veils(S, f.drop, r)); mesh.name = 'cascade'; mesh.position.set(f.x, f.pool, f.z); mesh.rotation.y = yaw; mesh.renderOrder = 1; mesh.updateMatrixWorld(true);
   applyMaterial(mesh, veilMaterial(), { shadow: false, probe: false }); engine.addMesh(mesh); return mesh;
 }

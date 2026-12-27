@@ -1,7 +1,7 @@
 // Shared base of all particle systems: light and air for see-through things, spawn rings, small helpers.
 import * as THREE from 'three';
 import { G } from '../../core/globals.js';
-import { COMMON, GLOBAL_UNIFORMS } from '../../core/glsl.js';
+import { COMMON_LIVE, GLOBAL_UNIFORMS } from '../../core/glsl.js';
 
 export const v = value => ({ value });
 
@@ -69,7 +69,7 @@ const HEAD = 'precision highp float; precision highp int; precision highp sample
 /**
  * Mesh with a see-through material, drawn in the late layer. Output is premultiplied, so alpha 0 adds light.
  * The vertex shader sets vMist = mistTo(...), the fragment shader ends with o = throughMist(colour).
- * soft: large blurry sprites, drawn at half size.
+ * soft: large blurry sprites, drawn at a quarter of the size per side.
  */
 export function airMesh(late, geometry, { name, vertex, fragment, varyings = '', uniforms = {}, uniformsGLSL = '', order = 0, soft = false }) {
   const vary = io => `flat vec4 vMist\n${varyings}`.trim().split('\n').map(s => s.trim()).filter(Boolean).map(s => (s.startsWith('flat ') ? `flat ${io} ${s.slice(5)};` : `${io} ${s};`)).join('\n');
@@ -77,8 +77,8 @@ export function airMesh(late, geometry, { name, vertex, fragment, varyings = '',
     name, glslVersion: THREE.GLSL3, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     uniforms: { ...G, ...late.uniforms, ...uniforms },
-    vertexShader: `${HEAD}${COMMON}${GLOBAL_UNIFORMS}uniform mat4 viewMatrix, projectionMatrix;\n${AIR_LIGHT}\n${uniformsGLSL}\n${vary('out')}\n${vertex}`,
-    fragmentShader: `${HEAD}${COMMON}${GLOBAL_UNIFORMS}uniform mat4 viewMatrix;\n${AIR_LIGHT}\n${uniformsGLSL}\n${vary('in')}\nlayout(location=0) out vec4 o;\n${SCENE_DEPTH}\n${fragment}`,
+    vertexShader: `${HEAD}${COMMON_LIVE}${GLOBAL_UNIFORMS}uniform mat4 viewMatrix, projectionMatrix;\n${AIR_LIGHT}\n${uniformsGLSL}\n${vary('out')}\n${vertex}`,
+    fragmentShader: `${HEAD}${COMMON_LIVE}${GLOBAL_UNIFORMS}uniform mat4 viewMatrix;\n${AIR_LIGHT}\n${uniformsGLSL}\n${vary('in')}\nlayout(location=0) out vec4 o;\n${SCENE_DEPTH}\n${fragment}`,
   });
   material.toneMapped = false;
   const m = new THREE.Mesh(geometry, material); m.name = name; m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order; return late.add(m, soft);

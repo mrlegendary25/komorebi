@@ -39,6 +39,6 @@ void bake(inout Bake b){
 /** -> { color, normal } arrays, one layer per bark kind (see BARK) */
 export function bakeBark(renderer) {
   const g = prepareForBake(new THREE.PlaneGeometry(1, 1)), trash = [];
-  const tex = bakeArray(renderer, { width: 512, height: 512, layers: 3, ss: 2, bleed: 0, wrap: true, layer: i => { const m = bakeMaterial(RELIEF, { uniforms: { uKind: { value: i } } }); trash.push(m); return { object: new THREE.Mesh(g, m), camera: bakeCamera(1, 1, { near: -0.5, far: 0.5 }) }; } });
+  const tex = bakeArray(renderer, { width: 512, height: 512, layers: 3, ss: 2, bleed: 0, wrap: true, anisotropy: 4, layer: i => { const m = bakeMaterial(RELIEF, { uniforms: { uKind: { value: i } } }); trash.push(m); return { object: new THREE.Mesh(g, m), camera: bakeCamera(1, 1, { near: -0.5, far: 0.5 }) }; } });
   trash.forEach(m => m.dispose()); g.dispose(); return tex;
 }

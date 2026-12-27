@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { G, MAX_CASCADES } from './globals.js';
 import { LAYER } from './layers.js';
 
-const FINE = 2048, COARSE = 1024; // texels per side of the first cascade and of the other two at scale 1
+const FINE = 1536, COARSE = 1024; // texels per side of the first cascade and of the other two at scale 1
 export class Shadows {
   constructor() {
     this.setScale(1);
@@ -17,7 +17,7 @@ export class Shadows {
   /** Sharper forest shadows for the high quality levels. Only the two coarse maps grow: they are redrawn rarely, so it costs next to nothing. */
   setScale(k = 1) {
     if (this.k === k) return; this.k = k; this.rt?.depthTexture.dispose(); this.rt?.dispose(); const c = COARSE * k; this.size = [FINE, c, c]; this.offset = [[0, 0], [FINE, 0], [FINE, c]]; const W = FINE + c, H = Math.max(FINE, c * 2);
-    const dt = new THREE.DepthTexture(W, H, THREE.UnsignedIntType); dt.compareFunction = THREE.LessEqualCompare; dt.minFilter = dt.magFilter = THREE.LinearFilter;
+    const dt = new THREE.DepthTexture(W, H, THREE.UnsignedShortType); /* 16 bits are steps of 1.5 to 3.5 mm, less than the bias, and half the memory to read for every tap */ dt.compareFunction = THREE.LessEqualCompare; dt.minFilter = dt.magFilter = THREE.LinearFilter;
     this.rt = new THREE.WebGLRenderTarget(W, H, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: dt, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.rt.scissorTest = true; G.uShadowTex.value = dt; G.uShadowPx.value.set(W, H, FINE, c); this.force = true;
   }
   update(renderer, scene, camera, frame, passHook) {

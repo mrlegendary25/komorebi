@@ -47,17 +47,17 @@ function rim(cells, at, r, n, size) {
 export function mossMaterial(tile) {
   const v = value => ({ value });
   return ({ name, last }) => createMaterial({
-    name, scatter: true, attrs: ['uv', 'color'], side: 'front', probe: false, defines: { POROUS: 1, ...(last ? { LAST_LOD: 1 } : {}) },
-    uniforms: { uMossC: v(tile.color), uMossN: v(tile.normal), uMossK: v(1 / tile.size) }, uniformsGLSL: 'uniform highp sampler2DArray uMossC,uMossN; uniform float uMossK;',
+    name, scatter: true, attrs: ['uv', 'color'], side: 'front', probe: false, defines: { POROUS: 1 },
+    uniforms: { uMossC: v(tile.color), uMossN: v(tile.normal), uMossK: v(1 / tile.size), uMossEnd: v(last ? 1 : 0) }, uniformsGLSL: 'uniform highp sampler2DArray uMossC,uMossN; uniform float uMossK,uMossEnd;', // uMossEnd: 1 = last level of detail, sinks into the ground at its end
     varyings: 'vec3 vObj; vec3 vObjN;',
-    vertex: 'void vertexObject(inout Vertex v){ vObj=v.pos*v.scale; vObjN=v.nrm;\n#ifdef LAST_LOD\nv.pos.y*=1.-smoothstep(uLodRange.z*.8,uLodRange.w,distance(iA.xyz,uCam));\n#endif\n}',
+    vertex: 'void vertexObject(inout Vertex v){ vObj=v.pos*v.scale; vObjN=v.nrm; v.pos.y*=1.-uMossEnd*smoothstep(uLodRange.z*.8,uLodRange.w,distance(iA.xyz,uCam)); }',
     alpha: /* glsl */`
       int mossAxis(){ vec3 w=pow(abs(normalize(vObjN)),vec3(5.)); float r=ditherNoise()*(w.x+w.y+w.z); return r<w.y?1:r<w.y+w.x?0:2; }
       vec2 mossUV(int k){ vec3 p=vObj+vSeed*3.; vec2 q=k==1?p.xz:k==0?p.zy:p.xy; return q*uMossK+vec2(vnoise(q*2.),vnoise(q*2.+40.))*.2; }
-      float alphaAt(){ vec2 g=vObj.xz+vSeed*7.; float h=texture(uMossN,vec3(mossUV(1),0.)).b; return .5+(vCol.b*3.6-.95+(h-.5)*1.2+(vnoise(g*34.)-.5)*1.7+(vnoise(g*120.)-.5)*1.3)*1.2; }`,
+      float alphaAt(){ vec2 g=vObj.xz+vSeed*7.; float h=texture(uMossN,vec3(mossUV(1),0.),gMip).b; return .5+(vCol.b*3.6-.95+(h-.5)*1.2+(vnoise(g*34.)-.5)*1.7+(vnoise(g*120.)-.5)*1.3)*1.2; }`,
     surface: /* glsl */`
       void surface(inout Surface s){
-        int k=mossAxis(); vec2 p=mossUV(k), g=vObj.xz+vSeed*7.; vec4 a=texture(uMossC,vec3(p,0.)), n=texture(uMossN,vec3(p,0.)), b=texture(uMossC,vec3(p*.31+.4,0.));
+        int k=mossAxis(); vec2 p=mossUV(k), g=vObj.xz+vSeed*7.; vec4 a=texture(uMossC,vec3(p,0.),gMip), n=texture(uMossN,vec3(p,0.),gMip), b=texture(uMossC,vec3(p*.31+.4,0.),gMip);
         vec3 N=normalize(vN), T=normalize(vec3(1.,0.,0.)-N*N.x), B=cross(N,T); vec2 t=(n.rg*2.-1.)*.9;
         float patchy=vnoise(g*9.), age=smoothstep(.6,.9,vnoise(g*15.+30.)), rim=smoothstep(.34,.06,vCol.b+(vnoise(g*50.)-.5)*.2);
         vec3 c=a.rgb*mix(vec3(1.),b.rgb/max(luma(b.rgb),.01)*.6+luma(b.rgb)*7.,.35); c*=mix(vec3(.55,.74,.8),vec3(1.10,1.06,.82),patchy*.6+hash11(vSeed*331.)*.4); c=mix(c,luma(c)*vec3(1.6,1.03,.5),age*.45); c=mix(c,vec3(luma(c)),.30)*vec3(.98,.88,.8);

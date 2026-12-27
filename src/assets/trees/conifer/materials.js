@@ -1,4 +1,5 @@
 // Surfaces of the conifers: bark (near and far), foliage cards, bamboo culms. Light and wetness come from the engine.
+import * as THREE from 'three';
 import { createMaterial } from '../../../core/material.js';
 import { BAKE_GLSL } from '../../../core/bake.js';
 import { TINT_GLSL } from './sprays.js';
@@ -36,7 +37,7 @@ export function barkMaterial({ bark, epi, near }) {
     vertex: SWAY_GLSL,
     surface: /* glsl */`${BAKE_GLSL}${BARK_TONE_GLSL}
     void surface(inout Surface s){
-      vec3 N=normalize(vN), T=normalize(vTan.xyz); if(dot(N,s.normal)<0.) N=-N; float kind=vTan.w>0.?0.:1., eye=distance(uCam,vWP); vec2 uv=vUV+vec2(vSeed*7.3,vSeed*3.1), dx=dFdx(uv), dy=dFdy(uv);
+      vec3 N=normalize(vN), T=normalize(vTan.xyz); if(dot(N,s.normal)<0.) N=-N; float kind=vTan.w>0.?0.:1., eye=distance(uCam,vWP); vec2 uv=vUV+vec2(vSeed*7.3,vSeed*3.1), dx=dFdx(uv)*exp2(gMip), dy=dFdy(uv)*exp2(gMip);
       #ifdef NEAR
       float depth=smoothstep(12.,6.,eye)*(1.-vCol.a);
       if(depth>0.){ // furrows with real depth: walk into the height map until the ray meets the bark
@@ -62,7 +63,7 @@ export function barkMaterial({ bark, epi, near }) {
       float film=smoothstep(.35,.95,side*.75+patchN*.5+vCol.b*.3)*(.3+.7*exp(-h*.3)); a=mix(a,a*vec3(.72,.82,.55)+vec3(.0015,.003,.0),film*.6);
       float mw=side*.62+patchN*.85+fine*.3+vCol.b*.5+exp(-h*2.1)*.42-n.b*.42-1.12-h*.05, moss=smoothstep(-.02,.2,mw)*(1.-vCol.a);
       float lw=smoothstep(.42,.66,vnoise3(vWP*vec3(1.3,.8,1.3)+vSeed*21.+3.)*.6+.4*(1.-side))*smoothstep(.15,1.2,h)*(1.-.5*smoothstep(4.,9.,h));
-      vec2 eu=vUV*vec2(2.,4.); vec4 lc=texture(uEpiC,vec3(eu,1.)), ln=texture(uEpiN,vec3(eu,1.)), mc=texture(uEpiC,vec3(eu,0.)), mn=texture(uEpiN,vec3(eu,0.));
+      vec2 eu=vUV*vec2(2.,4.); vec4 lc=texture(uEpiC,vec3(eu,1.),gMip), ln=texture(uEpiN,vec3(eu,1.),gMip), mc=texture(uEpiC,vec3(eu,0.),gMip), mn=texture(uEpiN,vec3(eu,0.),gMip);
       float lichen=lc.a*lw; a=mix(a,lc.rgb*.42,lichen*.7); n.rg=mix(n.rg,mix(n.rg,ln.rg,.6),lichen);
       moss=smoothstep(.25,.75,moss*1.25-(1.-mn.b)*.45*(1.-moss)); a=mix(a,mix(luma(mc.rgb)*vec3(1.10,1.,.60),mc.rgb,.5)*mix(.45,.85,patchN),moss*.92); n.rg=mix(n.rg,mn.rg,moss*.85); ao=mix(ao,vCol.r*mix(.45,1.,mn.a),moss); s.sheen=moss*.5;
       s.albedo=a; s.roughness=mix(rough,.95,moss); s.f0=.03; s.ao=ao; s.normal=cardNormal(n.rg,N,T,1.5);
@@ -81,19 +82,19 @@ void needles(inout Surface s,vec3 a,vec3 n,float ao,float live,float under){
   s.albedo=a; s.trans=a*vec3(1.25,1.15,.55)*mix(.30,.85,under)*live; s.roughness=mix(.9,.62,live); s.f0=.026; s.ao=mix(ao,1.,.15); s.normal=facing(normalize(mix(n,-n*vec3(.8,1.,.8),under)),v);
 }`;
 
-/** Foliage cards. textures: { color, normal } arrays, size: pixels per layer, dead: first layer without green (gets no translucency), deadTint: GLSL colour for those. */
+/** Foliage cards. textures: { color, normal } arrays, size: pixels per layer, dead: first layer without green (gets no translucency), deadTint: colour for those. */
 export function foliageMaterial({ name, textures, size, dead, deadTint }) {
   return createMaterial({
-    name, scatter: true, laneClear: 3.8, side: 'double', attrs: ['uv', 'color', 'tangent'], defines: { FLUTTER: '.02', LEAF_SAT, MIP_BIAS: '-.7', DEAD_FROM: (dead - 0.5).toFixed(1) },
-    uniforms: { uLeafC: { value: textures.color }, uLeafN: { value: textures.normal } }, uniformsGLSL: 'uniform highp sampler2DArray uLeafC,uLeafN;',
+    name, scatter: true, laneClear: 3.8, side: 'double', attrs: ['uv', 'color', 'tangent'], defines: { FLUTTER: '.02', LEAF_SAT, MIP_BIAS: '-.7' },
+    uniforms: { uLeafC: { value: textures.color }, uLeafN: { value: textures.normal }, uDead: { value: new THREE.Vector4(...deadTint, dead - 0.5) } }, uniformsGLSL: 'uniform highp sampler2DArray uLeafC,uLeafN; uniform vec4 uDead;', // tint of dry layers, number from which on they are dry
     vertex: SWAY_GLSL,
     alpha: /* glsl */`
-    float layerAt(){ return floor(vCol.a*255.+.5); }
+    vec4 gCard; float layerAt(){ return floor(vCol.a*255.+.5); }
     float alphaAt(){
       // Needles are thinner than a pixel most of the time. The engine clips between .225 and .775 with a dither, so partial cover is mapped into that band
       // and the rim of a crown stays feathery at any distance. Deep inside, partial cover closes: a branch there has a dozen others behind it.
       vec2 q=vUV*${size.toFixed(1)}, dx=dFdx(q), dy=dFdy(q); float m=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy)))), far=smoothstep(.4,2.2,m);
-      float a=texture(uLeafC,vec3(vUV,layerAt()),MIP_BIAS).a, close=layerAt()>=DEAD_FROM?2.6:mix(2.4,1.3,smoothstep(.2,.8,vCol.r)); a=mix(a,a<.03?0.:.225+.55*smoothstep(.0,1.,min(a*close,1.)),far);
+      gCard=texture(uLeafC,vec3(vUV,layerAt()),MIP_BIAS); float a=gCard.a, close=layerAt()>=uDead.w?2.6:mix(2.4,1.3,smoothstep(.2,.8,vCol.r)); a=mix(a,a<.03?0.:.225+.55*smoothstep(.0,1.,min(a*close,1.)),far);
       #ifndef PASS_SHADOW
       vec3 g=normalize(cross(dFdx(vWP),dFdy(vWP))); a*=smoothstep(.02,.2,abs(dot(g,normalize(uCam-vWP)))); // cards seen edge-on fade out
       #endif
@@ -101,9 +102,9 @@ export function foliageMaterial({ name, textures, size, dead, deadTint }) {
     }`,
     surface: /* glsl */`${TINT_GLSL}${NEEDLE_GLSL}
     void surface(inout Surface s){
-      float l=layerAt(), live=step(l,DEAD_FROM), hand=sign(vTan.w); vec4 c=texture(uLeafC,vec3(vUV,l),MIP_BIAS), n=texture(uLeafN,vec3(vUV,l),MIP_BIAS); vec2 t=(n.rg*2.-1.)*.8;
+      float l=layerAt(), live=step(l,uDead.w), hand=sign(vTan.w); vec4 c=gCard, n=texture(uLeafN,vec3(vUV,l),MIP_BIAS); vec2 t=(n.rg*2.-1.)*.8;
       vec3 N=normalize(vN), T=normalize(vTan.xyz), B=normalize(cross(N,T))*hand;
-      needles(s,mix(c.rgb*${deadTint},leafTint(c.rgb,saturate(.12+vCol.b*.5+vSeed*.35)),live),normalize(N*sqrt(max(1.-dot(t,t),.05))+T*t.x+B*t.y),vCol.r*mix(.35,1.05,n.a),live,gl_FrontFacing?0.:1.);
+      needles(s,mix(c.rgb*uDead.rgb,leafTint(c.rgb,saturate(.12+vCol.b*.5+vSeed*.35)),live),normalize(N*sqrt(max(1.-dot(t,t),.05))+T*t.x+B*t.y),vCol.r*mix(.35,1.05,n.a),live,gl_FrontFacing?0.:1.);
     }`,
   });
 }

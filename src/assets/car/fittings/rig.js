@@ -40,16 +40,19 @@ export function createDriverRig(parts) {
   };
   let lastSteer = 0, lastLook = 0;
   return {
+    /** -> true if something moved */
     update({ steer = 0, look = 0 } = {}) {
+      let moved = false;
       if (Math.abs(steer - lastSteer) > 1e-3) {
-        lastSteer = steer; const R = turnAbout(STEERING.pivot, axis, steer), dir = v => V(v).transformDirection(R).toArray(), upper = [], fore = [];
+        moved = true; lastSteer = steer; const R = turnAbout(STEERING.pivot, axis, steer), dir = v => V(v).transformDirection(R).toArray(), upper = [], fore = [];
         sides.forEach((s, k) => {
           const F = frames[k], G = { p: V(F.p).applyMatrix4(R).toArray(), t: dir(F.t), o: dir(F.o), n: dir(F.n) }, A = base[k], B = arm(s, G);
           upper.push(boneMatrix(A.S, A.E, A.W, B.S, B.E, B.W)); fore.push(boneMatrix(A.E, A.W, A.S, B.E, B.W, B.S)); apply(hands[k], [R]);
         });
         apply(cloth, [upper, fore], true);
       }
-      if (Math.abs(look - lastLook) > 1e-3) { lastLook = look; const M = turnAbout(HEAD_PIVOT, UP, look); for (const h of head) apply(h, [M]); }
+      if (Math.abs(look - lastLook) > 1e-3) { moved = true; lastLook = look; const M = turnAbout(HEAD_PIVOT, UP, look); for (const h of head) apply(h, [M]); }
+      return moved;
     },
   };
 }

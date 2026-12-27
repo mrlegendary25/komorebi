@@ -25,9 +25,9 @@ const resolveFrag = `uniform sampler2D tS,tC; uniform float uBleed,uSS; uniform 
   o=uIsColor==1?vec4(r.rgb,a):r; }`;
 
 /**
- * bakeArray(renderer, { width, height, layers, ss: 3, bleed: 24 (pixels), wrap: false, background: null, layer(i) -> { object, camera } }) -> { color, normal } as sampler2DArray textures with mipmaps
+ * bakeArray(renderer, { width, height, layers, ss: 3, bleed: 24 (pixels), wrap: false, anisotropy: 2 (more only for what is seen at a flat angle), layer(i) -> { object, camera } }) -> { color, normal } as sampler2DArray textures with mipmaps
  */
-export function bakeArray(renderer, { width, height, layers, ss = 3, bleed = 24, wrap = false, anisotropy = 8, layer }) {
+export function bakeArray(renderer, { width, height, layers, ss = 3, bleed = 24, wrap = false, anisotropy = 2, layer }) {
   const big = (srgb) => { const t = new THREE.WebGLRenderTarget(width * ss, height * ss, { type: srgb ? THREE.HalfFloatType : THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true }); return t; };
   const b0 = big(true), b1 = big(false);
   const arr = srgb => { const t = new THREE.WebGLArrayRenderTarget(width, height, layers, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false }); const x = t.texture; x.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; x.wrapS = x.wrapT = wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; x.anisotropy = anisotropy; return t; };

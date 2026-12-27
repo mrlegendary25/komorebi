@@ -1,4 +1,4 @@
-// Low mist: banks that lie in hollows and over water. Marched through the air above the ground at half size, so they have depth, no sprites.
+// Low mist: banks that lie in hollows and over water. Marched through the air above the ground in the small picture of the soft sprites, so they have depth.
 import { airMesh, dotGeometry, v } from './common.js';
 
 const REACH = 46, TOP = 1.5; // metres: how far from the camera, how high above the ground

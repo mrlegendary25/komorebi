@@ -8,7 +8,7 @@ export const G = {
   uViewProj: v(new THREE.Matrix4()),      // without jitter, for motion vectors
   uPrevViewProj: v(new THREE.Matrix4()),
   uRes: v(new THREE.Vector4(1, 1, 1, 1)), // internal render size, 1/size
-  uNoise: v(null),                        // 128x128 RGBA blue-ish noise
+  uNoise: v(null), uNoise3: v(null),      // random numbers, 128x128 and 32x32x32 RGBA, see vnoise in glsl.js
   // sun and sky
   uSunDir: v(new THREE.Vector3(0.3, 0.9, 0.2)), uSunCol: v(new THREE.Vector3(1, 1, 1)),
   uSkySH: v(Array.from({ length: 9 }, () => new THREE.Vector3())), // radiance SH, cosine kernel not applied

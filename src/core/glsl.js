@@ -1,5 +1,5 @@
 // GLSL building blocks for all world materials.
-export const COMMON = /* glsl */`
+const BASE = /* glsl */`
 #define PI 3.14159265
 #define saturate(x) clamp(x,0.,1.)
 float sq(float x){ return x*x; }
@@ -8,8 +8,19 @@ float hash12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); re
 vec2 hash22(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }
 vec3 hash32(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yxz+33.33); return fract((q.xxy+q.yzz)*q.zyx); }
 float hash13(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
+`;
+const HASHED = /* glsl */`
 float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*f*(f*(f*6.-15.)+10.); return mix(mix(hash12(i),hash12(i+vec2(1,0)),f.x),mix(hash12(i+vec2(0,1)),hash12(i+vec2(1,1)),f.x),f.y); }
 float vnoise3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(hash13(i),hash13(i+vec3(1,0,0)),f.x),mix(hash13(i+vec3(0,1,0)),hash13(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash13(i+vec3(0,0,1)),hash13(i+vec3(1,0,1)),f.x),mix(hash13(i+vec3(0,1,1)),hash13(i+vec3(1,1,1)),f.x),f.y),f.z); }
+`;
+// The same two functions out of a table of random numbers: one read instead of four or eight hashes. For everything that is drawn anew in every frame.
+const TABLED = /* glsl */`
+uniform highp sampler2D uNoise; uniform highp sampler3D uNoise3;
+float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*f*(f*(f*6.-15.)+10.); return textureLod(uNoise,(i+f+.5)/128.,0.).r; }
+vec4 vnoise4(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return textureLod(uNoise3,(i+f+.5)/32.,0.); } // four independent patterns at once
+float vnoise3(vec3 p){ return vnoise4(p).r; }
+`;
+const REST = /* glsl */`
 float fbm(vec2 p){ float s=0.,a=.5; mat2 m=mat2(1.6,1.2,-1.2,1.6); for(int i=0;i<5;i++){ s+=a*vnoise(p); p=m*p; a*=.5; } return s; }
 vec2 octEnc(vec3 n){ n/=abs(n.x)+abs(n.y)+abs(n.z); vec2 e=n.y>=0.?n.xz:(1.-abs(n.zx))*vec2(n.x>=0.?1.:-1.,n.z>=0.?1.:-1.); return e; }
 vec3 octDec(vec2 e){ vec3 n=vec3(e.x,1.-abs(e.x)-abs(e.y),e.y); if(n.y<0.) n.xz=(1.-abs(n.zx))*vec2(n.x>=0.?1.:-1.,n.z>=0.?1.:-1.); return normalize(n); }
@@ -18,9 +29,13 @@ float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)
 vec3 srgb(vec3 c){ return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c)); }
 float luma(vec3 c){ return dot(c,vec3(.2126,.7152,.0722)); }
 `;
+/** Exact patterns for baked textures. */
+export const COMMON = BASE + HASHED + REST;
+/** For materials and passes that carry the uniforms of globals.js. */
+export const COMMON_LIVE = BASE + TABLED + REST;
 
 export const GLOBAL_UNIFORMS = /* glsl */`
-uniform float uTime, uPrevTime, uFrame, uWet, uEnvMips, uVisH, uSunSoft, uAOStrength, uCarOn;
+uniform float uTime, uPrevTime, uFrame, uWet, uEnvMips, uVisH, uSunSoft, uAOStrength, uCarOn, uMip;
 uniform vec3 uCam, uSunDir, uSunCol, uGroundBounce, uLeafBounce;
 uniform vec4 uRes, uVisRect, uGroundRect, uWind;
 uniform mat4 uViewProj, uPrevViewProj, uCarInv; uniform vec4 uSight; // the car as the camera should see it, w: on
@@ -48,10 +63,9 @@ uniform highp sampler3D uVisTex;
 uniform highp sampler3D uSunVisTex;
 uniform samplerCube uEnv;
 uniform sampler2D uAO;
-uniform sampler2D uNoise;
 uniform vec3 uSkySH[9];
 uniform mat4 uShadowMat[3];
-uniform float uMip; uniform vec4 uShadowInfo[3]; uniform vec4 uShadowPx;
+uniform vec4 uShadowInfo[3]; uniform vec4 uShadowPx;
 uniform vec3 uHeadPos[2]; uniform vec3 uHeadDir, uHeadCol, uBrakePos, uBrakeCol;
 
 struct Surface {
@@ -94,7 +108,7 @@ float cascadeShadow(int i,vec3 p,vec3 n,float rot,float soft){
   #elif defined(SCATTER)&&defined(HAS_ALPHA)
   const int N=(SHADOW_TAPS+1)/2; // the leaves are finer than the noise of fewer taps, and time averages it
   #else
-  const int N=SHADOW_TAPS;
+  int N=i==0?(SHADOW_TAPS+1)/2:SHADOW_TAPS;
   #endif
   for(int k=0;k<N;k++){ float a=(float(k)+.5)/float(N), th=float(k)*2.39996+rot; vec2 o=vec2(cos(th),sin(th))*sqrt(a)*r;
     vec2 uv=clamp(q.xy+o,1.5/size,1.-1.5/size); s+=textureLod(uShadowTex,vec3((uv*size+info.xy)/uShadowPx.xy,q.z-bias*(.35+sqrt(a))),0.); }

@@ -135,7 +135,7 @@ export function buildAtlas(renderer) {
     const px = c.strip ? 1 : (c.h - PAD * 2) / c.L, half = c.strip ? c.w / 2 - 3 : Math.min(c.w / 2 - 1, c.W * px + 2), cx = c.x + c.w / 2, y0 = c.y + (c.strip ? 3 : PAD - 1), y1 = c.y + c.h - (c.strip ? 3 : PAD - 1);
     cells[c.name] = { layer, u0: (cx - half) / SIZE, u1: (cx + half) / SIZE, v0: y0 / SIZE, v1: y1 / SIZE, hw: half / (c.h - PAD * 2) / (c.squeeze || 1), base: (c.base || 0) / (c.L || 1) };
   }));
-  const t = bakeArray(renderer, { width: SIZE, height: SIZE, layers: layers.length, ss: 3, bleed: 36, layer: i => { const object = drawLayer(layers[i], skins, 100 + i * 31); made.push(object); return { object, camera: bakeCamera(SIZE, SIZE, { near: -90, far: 90, x: SIZE / 2, y: SIZE / 2 }) }; } });
+  const t = bakeArray(renderer, { width: SIZE, height: SIZE, layers: layers.length, ss: 3, bleed: 36, anisotropy: 4, layer: i => { const object = drawLayer(layers[i], skins, 100 + i * 31); made.push(object); return { object, camera: bakeCamera(SIZE, SIZE, { near: -90, far: 90, x: SIZE / 2, y: SIZE / 2 }) }; } });
   for (const o of made) o.traverse(m => m.isMesh && m.geometry.dispose()); for (const k in cache) cache[k].dispose();
   return { ...t, cells, layers: layers.length };
 }
@@ -150,6 +150,6 @@ export function buildMossTile(renderer) {
   }
   const g = new THREE.Group(), base = new THREE.PlaneGeometry(S * 1.2, S * 1.2).translate(S / 2, S / 2, -0.004), mesh = new THREE.Mesh(M.geometry(), leafSkin(SKIN.moss)), floor = new THREE.Mesh(base, bakeMaterial('void bake(inout Bake b){ b.albedo=vec3(.03,.043,.013); b.ao=.5; }'));
   base.setAttribute('color', new THREE.BufferAttribute(new Float32Array(16).fill(1), 4)); g.add(mesh, floor); g.scale.setScalar(N / S);
-  const t = bakeArray(renderer, { width: N, height: N, layers: 1, ss: 3, bleed: 0, wrap: true, layer: () => ({ object: g, camera: bakeCamera(N, N, { near: -30, far: 40, x: N / 2, y: N / 2 }) }) });
+  const t = bakeArray(renderer, { width: N, height: N, layers: 1, ss: 3, bleed: 0, wrap: true, anisotropy: 4, layer: () => ({ object: g, camera: bakeCamera(N, N, { near: -30, far: 40, x: N / 2, y: N / 2 }) }) });
   mesh.geometry.dispose(); base.dispose(); return { ...t, size: S };
 }

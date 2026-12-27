@@ -1,18 +1,20 @@
-// The two passes behind the geometry pass. unpack: normal and motion in the form that occlusion, temporal filter and motion blur read.
+// The two passes behind the geometry pass. unpack: normal, motion and distance in the form that occlusion, air, temporal filter and motion blur read.
 // light: everything lit once per pixel. Small leaves cost no more than a plain wall here, and nothing that is hidden gets lit.
 import { G } from './globals.js';
-import { GLOBAL_UNIFORMS, LIGHTING, SURFACE_IN } from './glsl.js';
+import { COMMON_LIVE, GLOBAL_UNIFORMS, LIGHTING, SURFACE_IN } from './glsl.js';
 import { Pass } from './pass.js';
 
 const t = () => ({ value: null }), PLACE = 'uniform sampler2D tDepth; uniform mat4 uInvViewProj; vec3 placeAt(ivec2 p){ vec4 q=uInvViewProj*vec4(vec3(gl_FragCoord.xy*uRes.zw,texelFetch(tDepth,p,0).r)*2.-1.,1.); return q.xyz/q.w; }\n';
 
-export function createUnpack(uInvViewProj) {
-  return new Pass('unpack', `uniform vec4 uRes; uniform vec3 uCam; ${SURFACE_IN}${PLACE}
+/** First picture: the normal, as occlusion reads it, in two bytes. Second picture: xy motion of the closest surface around a pixel (the smooth rim of a thing moves along with it), z 1 / metres, w own speed in finished pixels. */
+export function createUnpack(uInvViewProj, { uLens, uOut }) {
+  return new Pass('unpack', `uniform vec4 uRes; uniform vec3 uCam; uniform vec2 uLens,uOut; layout(location=1) out vec4 oMove; ${SURFACE_IN}${PLACE}
 void main(){
-  ivec2 p=ivec2(gl_FragCoord.xy); uvec4 g=texelFetch(tG,p,0); vec3 n=openN(g.z);
+  ivec2 p=ivec2(gl_FragCoord.xy), m=ivec2(uRes.xy)-1, c=p; uvec4 g=texelFetch(tG,p,0); vec3 n=openN(g.z); vec2 v=unpackHalf2x16(g.x); float d=texelFetch(tDepth,p,0).r, near=d;
   if(g.w>>30==2u) n=normalize(n*.45+normalize(uCam-placeAt(p))); // leaves look at the viewer here, otherwise the occlusion would turn half of them black
-  o=vec4(octEnc(n),unpackHalf2x16(g.x));
-}`, { uRes: G.uRes, uCam: G.uCam, uInvViewProj, tG: t(), tDepth: t() });
+  for(int i=0;i<4;i++){ ivec2 q=clamp(p+ivec2((i&1)*2-1,(i&2)-1),ivec2(0),m); float z=texelFetch(tDepth,q,0).r; if(z<near){ near=z; c=q; } }
+  o=vec4(octEnc(n)*.5+.5,0.,1.); oMove=vec4(c==p?v:unpackHalf2x16(texelFetch(tG,c,0).x),(d*2.-1.+uLens.x)/uLens.y,length(v*uOut));
+}`, { uRes: G.uRes, uCam: G.uCam, uInvViewProj, uLens, uOut, tG: t(), tDepth: t() });
 }
 export function createLight(uEnvNear, uInvViewProj) {
   return new Pass('light', `${GLOBAL_UNIFORMS}${LIGHTING}${SURFACE_IN}${PLACE}
@@ -28,5 +30,5 @@ void main(){
   s.clearcoat=0.; s.ccRough=.03; s.ccNormal=s.normal; s.opacity=1.;
   float h=wp.y-textureLod(uGroundTex,(wp.xz-uGroundRect.xy)/uGroundRect.zw,0.).r;
   o=vec4(min(max(shade(s,wp,normalize(uCam-wp),h,gl_FragCoord.xy),vec3(0.)),vec3(6e4)),1.);
-}`, { ...G, uEnvNear, uInvViewProj, tG: t(), tDepth: t() }, { defines: { PASS_LIGHT: 1 } });
+}`, { ...G, uEnvNear, uInvViewProj, tG: t(), tDepth: t() }, { common: COMMON_LIVE, defines: { PASS_LIGHT: 1 } });
 }

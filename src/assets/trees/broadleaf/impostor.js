@@ -21,7 +21,7 @@ export function bakeBook(renderer, trees) {
       { vertex: VERTEX, uniforms: { uBark: { value: bark.color }, uBarkTint: v3(sp.barkTint) }, uniformsGLSL: 'uniform highp sampler2DArray uBark; uniform vec3 uBarkTint;' });
     trash.push(leafMat, woodMat); const g = new THREE.Group(); for (const [geo, mat] of [[leaf, leafMat], [wood, woodMat]]) { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; g.add(m); } return g;
   });
-  const tex = bakeArray(renderer, { width: WIDTH, height: HEIGHT, layers: trees.length * VIEWS, ss: 4, bleed: 20, layer: i => {
+  const tex = bakeArray(renderer, { width: WIDTH, height: HEIGHT, layers: trees.length * VIEWS, ss: 4, bleed: 20, anisotropy: 2, layer: i => {
     const p = pages[Math.floor(i / VIEWS)], a = ((i % VIEWS) / VIEWS) * Math.PI * 2, d = p.depth, y = p.base + p.height / 2;
     const camera = new THREE.OrthographicCamera(-p.width / 2, p.width / 2, p.height / 2, -p.height / 2, 0, d); camera.position.set((Math.sin(a) * d) / 2, y, (Math.cos(a) * d) / 2); camera.lookAt(0, y, 0);
     return { object: scenes[Math.floor(i / VIEWS)], camera };
@@ -29,8 +29,10 @@ export function bakeBook(renderer, trees) {
   trash.forEach(m => m.dispose()); return { ...tex, width: WIDTH, height: HEIGHT, layers: trees.length * VIEWS, pages };
 }
 
-/** Unit quad, the material builds the real corners. */
-export function impostorQuad() {
-  const f = a => new Float32Array(a);
-  return geometry({ position: [f(12), 3], normal: [f([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), 3], uv: [f([0, 0, 1, 0, 1, 1, 0, 1]), 2], color: [f(16).fill(1), 4] }, new Uint16Array([0, 1, 2, 0, 2, 3]));
+/** Upright strip that follows the outline of the tree from all sides, so that few empty pixels are shaded. It only knows places on the page, the material builds the real corners. */
+export function impostorStrip({ leaf, wood }, page) {
+  const bands = 8, half = new Float32Array(bands + 1), uv = [], idx = [];
+  for (const g of [leaf, wood]) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = Math.max(0, Math.min(bands - 1, Math.floor((p.getY(i) - page.base) / page.height * bands))), d = Math.min(0.5, Math.hypot(p.getX(i), p.getZ(i)) / page.width + 0.015); half[k] = Math.max(half[k], d); half[k + 1] = Math.max(half[k + 1], d); } }
+  half.forEach((h, i) => uv.push(0.5 - h, i / bands, 0.5 + h, i / bands)); for (let a = 0; a < bands * 2; a += 2) idx.push(a, a + 1, a + 3, a, a + 3, a + 2);
+  const n = uv.length / 2; return geometry({ position: [new Float32Array(n * 3), 3], normal: [Float32Array.from({ length: n * 3 }, (_, i) => +(i % 3 === 2)), 3], uv: [new Float32Array(uv), 2], color: [new Float32Array(n * 4).fill(1), 4] }, new Uint16Array(idx));
 }

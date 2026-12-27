@@ -5,7 +5,7 @@
 //   main   lit colour, reads the depth prepass          pre    depth + normal + motion vector
 import * as THREE from 'three';
 import { G } from './globals.js';
-import { COMMON, GLOBAL_UNIFORMS, WIND, LIGHTING, SURFACE_OUT } from './glsl.js';
+import { COMMON_LIVE, GLOBAL_UNIFORMS, WIND, LIGHTING, SURFACE_OUT } from './glsl.js';
 
 const ATTR = /* glsl */`
 in vec3 position; in vec3 normal;
@@ -43,7 +43,10 @@ flat ${io} int vKind;
 
 const VERT = (d) => /* glsl */`
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray; precision highp sampler3D;
-${COMMON}${GLOBAL_UNIFORMS}${WIND}${ATTR}${VARY('out')}
+${COMMON_LIVE}${GLOBAL_UNIFORMS}${WIND}${ATTR}${VARY('out')}
+#ifdef ENV_IS_PROBE
+invariant gl_Position; // depth and colour of the car come from two programs, which may not differ by a single bit or the lining shows through the paint
+#endif
 struct Vertex { vec3 pos; vec3 nrm; vec2 uv; vec4 col; vec4 tan; float seed; float scale; vec3 origin; };
 ${d.uniformsGLSL}
 ${d.vertexDecl}
@@ -119,7 +122,7 @@ void main(){
 
 const FRAG = (d) => /* glsl */`
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray; precision highp sampler3D;
-${COMMON}${GLOBAL_UNIFORMS}
+${COMMON_LIVE}${GLOBAL_UNIFORMS}
 ${VARY('in')}
 uniform mat4 viewMatrix;
 #if defined(PASS_GBUF)||defined(PASS_PRE)
@@ -138,6 +141,20 @@ ${SURFACE_OUT}
 layout(location=0) out highp vec4 oColor;
 #endif
 float ditherNoise(){ return fract(ign(gl_FragCoord.xy)+uFrame*.61803); }
+// Textures are read this many mip levels finer than the drawn pixels, because the finished picture is put together from several frames. Reflections and shadows are seen as they are drawn.
+#if defined(PASS_PROBE)||defined(PASS_SHADOW)
+const float gMip=0.;
+#else
+#define gMip uMip
+#endif
+/** While two pictures blend into each other, every pixel shows only one of them; the temporal filter puts the mix together. w: share of the second one. */
+bool second(float w){
+  #ifdef PASS_GBUF
+  return fract(ign(gl_FragCoord.yx+31.)+uFrame*.75488)<w;
+  #else
+  return w>.5;
+  #endif
+}
 void clipAlpha(float a){ if(a<.5+(ditherNoise()-.5)*.55) discard; }
 #ifdef LANE_CLEAR
 in vec2 vClear;
@@ -155,7 +172,7 @@ void clipFade(){
     if(length(ap.xz)<mix(1.5,2.9,ditherNoise())) discard; } // what brushes past the lens would fill the picture
   #endif
   #ifdef LOD_FADE
-  float dn=ign(gl_FragCoord.xy+17.); if(vFade>0.?dn<vFade:dn>=vFade+1.) discard;
+  float dn=fract(ign(gl_FragCoord.xy+17.)+uFrame*.61803); if(vFade>0.?dn<vFade:dn>=vFade+1.) discard;
   #endif
 }
 #ifdef HAS_ALPHA
@@ -210,6 +227,8 @@ void main(){
 }`;
 
 let uid = 0, ids = 0;
+/** Most kinds in one family, see Scatter.families. Every family has room for that many, so that all of them can share one program. */
+export const KINDS = 12;
 const named = new WeakMap(), idOf = x => { if (!named.has(x)) named.set(x, ++ids); return named.get(x); };
 /**
  * createMaterial({
@@ -218,11 +237,12 @@ const named = new WeakMap(), idOf = x => { if (!named.has(x)) named.set(x, ++ids
  *   vertex:  GLSL with optional `void vertexObject(inout Vertex v)` and `vec3 vertexWorld(vec3 wp, Vertex v, float t)` (animation, t = time),
  *   alpha:   GLSL with `float alphaAt()` (enables alpha testing),
  *   surface: GLSL with `void surface(inout Surface s)`; reads vWP vN vUV vCol vTan vSeed vRelH uCam,
- *   attrs: ['uv','color','tangent'], scatter: bool, dynamic: bool (moving object), side: 'front'|'double'|'back',
+ *   attrs: ['uv','color','tangent'], scatter: bool, dynamic: bool (moving object), side: 'front'|'double'|'both'|'back' ('double' turns the normal to the viewer, 'both' leaves it as it is),
  *   blend: true (glass: set s.opacity, reflections stay),
  *   laneClear: metres that twigs of a scattered plant keep free above the lanes (see Engine.setLanes),
  *   defines: { CLEARCOAT, ENV_IS_PROBE, POROUS, RECEIVE_CAR_AO, ... }, shadow: bool, probe: bool,
  * }) -> { main, pre, shadow, probe, deferred, withLod(range) }; deferred: main and pre are the same one, drawn in the geometry pass
+ * Everything about a surface belongs into these options. The set is built again for every level of detail and every family, changes made to it afterwards are lost.
  */
 export function createMaterial(o) {
   const d = { uniformsGLSL: '', vertexDecl: '', varyings: '', ...o };
@@ -238,7 +258,7 @@ export function createMaterial(o) {
   if (o.side === 'double') defs.TWO_SIDED = 1;
   if (/void\s+vertexObject/.test(o.vertex || '')) defs.HAS_VERTEX_OBJECT = 1;
   if (/vec3\s+vertexWorld/.test(o.vertex || '')) defs.HAS_VERTEX_WORLD = 1;
-  const side = o.side === 'double' ? THREE.DoubleSide : o.side === 'back' ? THREE.BackSide : THREE.FrontSide;
+  const side = o.side === 'double' || o.side === 'both' ? THREE.DoubleSide : o.side === 'back' ? THREE.BackSide : THREE.FrontSide;
   const vert = VERT(d), frag = FRAG(d).replace('cameraPos()', 'uCam');
   const id = `${o.name || 'mat'}#${uid++}`;
   const make = (pass, extra = {}, lod = null) => {
@@ -255,8 +275,8 @@ export function createMaterial(o) {
   }
   // Materials with the same key differ at most in their `perKind` uniforms (vec4), so several can become one that reads them from an array.
   const own = o.perKind || [], family = o.scatter && { uniforms: o.uniforms, get key() { return (this._key ??= [vert, frag, JSON.stringify(defs), side, o.shadow, o.probe, o.shadowSide, ...Object.keys(o.uniforms || {}).filter(k => !own.includes(k)).map(k => k + idOf(o.uniforms[k]))].join('|')); },
-    join: sets => createMaterial({ ...o, name: `${o.name}*${sets.length}`, defines: { ...o.defines, KINDS: sets.length }, uniforms: { ...o.uniforms, ...(own.length ? { uKinds: { value: Float32Array.from(sets.flatMap(s => own.flatMap(k => s.family.uniforms[k].value.toArray()))) } } : {}) },
-      uniformsGLSL: (o.uniformsGLSL || '') + (own.length ? `\nuniform vec4 uKinds[${sets.length * own.length}];\n${own.map((k, i) => `#define ${k} uKinds[vKind*${own.length}+${i}]`).join('\n')}\n` : '') }) };
+    join: sets => createMaterial({ ...o, name: `${o.name}*${sets.length}`, defines: { ...o.defines, KINDS }, uniforms: { ...o.uniforms, ...(own.length ? { uKinds: { value: Float32Array.from({ length: KINDS * own.length * 4 }, (_, i) => { const s = sets[Math.min(sets.length - 1, Math.floor(i / (own.length * 4)))]; return s.family.uniforms[own[Math.floor(i / 4) % own.length]].value.toArray()[i % 4]; }) } } : {}) },
+      uniformsGLSL: (o.uniformsGLSL || '') + (own.length ? `\nuniform vec4 uKinds[${KINDS * own.length}];\n${own.map((k, i) => `#define ${k} uKinds[vKind*${own.length}+${i}]`).join('\n')}\n` : '') }) };
   const deferred = !defs.ENV_IS_PROBE && !defs.CLEARCOAT;
   const build = lod => ({
     name: id, lod, deferred,

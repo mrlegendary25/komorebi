@@ -1,5 +1,5 @@
 // Distant trees: every variant is photographed from VIEWS directions (albedo, normal, depth, occlusion). The shader turns a flat strip towards
-// the camera, corrects the two nearest photographs with their depth and cross-fades them, then the engine lights the result like the real tree.
+// the camera, corrects the nearest photographs with their depth and fades from one to the next, then the engine lights the result like the real tree.
 import * as THREE from 'three';
 import { bakeArray, bakeMaterial } from '../../../core/bake.js';
 import { createMaterial } from '../../../core/material.js';
@@ -26,7 +26,7 @@ export function bakeImpostors(renderer, trees, { bark, boughs, culmGLSL }) {
   const woods = [0, 1].map(k => bakeMaterial(WOOD_BAKE, { uniforms: { uC: { value: bark.color }, uN: { value: bark.normal }, uKind: { value: k } }, uniformsGLSL: 'uniform highp sampler2DArray uC,uN; uniform float uKind;' + BARK_TONE_GLSL })), culm = bakeMaterial(CULM_BAKE, { uniformsGLSL: culmGLSL });
   const groups = trees.map(t => { const g = new THREE.Group(); g.add(new THREE.Mesh(t.wood, t.kind === 'culm' ? culm : woods[t.kind]), new THREE.Mesh(t.leaves, leaf)); return g; });
   const camera = (t, k) => { const a = (k / VIEWS) * Math.PI * 2, c = new THREE.OrthographicCamera(-t.radius, t.radius, t.height / 2, -t.height / 2, 0, t.radius * 2); c.position.set(Math.sin(a) * t.radius, t.height / 2, Math.cos(a) * t.radius); c.lookAt(0, t.height / 2, 0); return c; };
-  const textures = bakeArray(renderer, { width: FRAME.w, height: FRAME.h, layers: trees.length * VIEWS, ss: 4, bleed: 10, anisotropy: 4, layer: i => { const t = Math.floor(i / VIEWS); return { object: groups[t], camera: camera(trees[t], i % VIEWS) }; } });
+  const textures = bakeArray(renderer, { width: FRAME.w, height: FRAME.h, layers: trees.length * VIEWS, ss: 4, bleed: 10, anisotropy: 2, layer: i => { const t = Math.floor(i / VIEWS); return { object: groups[t], camera: camera(trees[t], i % VIEWS) }; } });
   for (const m of [leaf, culm, ...woods]) m.dispose();
   return { textures, material: impostorMaterial(textures), geometry: i => stripGeometry(trees[i], i * VIEWS) };
 }
@@ -60,20 +60,19 @@ function impostorMaterial(textures) {
       v.pos=r*v.uv.x*v.tan.x+vec3(0.,v.uv.y*v.tan.y,0.); v.nrm=f;
     }`,
     alpha: /* glsl */`
-    vec4 iC=vec4(0.), iN=vec4(0.); vec3 iW=vec3(0.);
-    void view(float k,float w){
-      float dl=(k-vImp.x)*6.2831853/${VIEWS}., c=cos(dl), s=sin(dl), R=vImp.y, u=vImpP.x*R, t=0., uk=u, layer=vImp.w+mod(k,${VIEWS}.); vec4 n;
-      for(int i=0;i<3;i++){ uk=u*c-t*s; n=texture(uImpN,vec3(uk/R*.5+.5,vImpP.y,layer)); float z=n.b<.02?0.:(n.b*2.-1.)*R; t=(z*c-uk*s)*vImpD; }
-      vec2 q=vec2(uk/R*.5+.5,vImpP.y); vec4 a=texture(uImpC,vec3(q,layer)); a.a*=smoothstep(.12,.04,abs(u*c-t*s-uk)/R)*step(abs(uk),R); // no surface found there: would be a loose speck
-      vec2 e=n.rg*2.-1.; float nz=sqrt(max(1.-dot(e,e),0.)); vec3 r0=vec3(vImpR.x,0.,vImpR.y), f0=vec3(vImpR.z,0.,vImpR.w), rk=r0*c-f0*s, fk=r0*s+f0*c;
-      float m=a.a*w; iC+=vec4(a.rgb*m,m); iN+=n*m; iW+=(rk*e.x+vec3(0.,e.y,0.)+fk*nz)*m;
+    vec4 iC, iN; vec3 iW; // colour, detail and normal of this pixel
+    void view(float k){
+      float dl=(k-vImp.x)*6.2831853/${VIEWS}., c=cos(dl), s=sin(dl), R=vImp.y, u=vImpP.x*R, t=0., uk=u, layer=vImp.w+mod(k,${VIEWS}.);
+      for(int i=0;i<3;i++){ uk=u*c-t*s; iN=texture(uImpN,vec3(uk/R*.5+.5,vImpP.y,layer)); float z=iN.b<.02?0.:(iN.b*2.-1.)*R; t=(z*c-uk*s)*vImpD; }
+      iC=texture(uImpC,vec3(uk/R*.5+.5,vImpP.y,layer)); iC.a*=smoothstep(.12,.04,abs(u*c-t*s-uk)/R)*step(abs(uk),R); // no surface found there: would be a loose speck
+      vec2 e=iN.rg*2.-1.; vec3 r0=vec3(vImpR.x,0.,vImpR.y), f0=vec3(vImpR.z,0.,vImpR.w); iW=(r0*c-f0*s)*e.x+vec3(0.,e.y,0.)+(r0*s+f0*c)*sqrt(max(1.-dot(e,e),0.));
     }
-    float alphaAt(){ float k=floor(vImp.x), w=mix(smoothstep(.4,.6,vImp.x-k),vImp.x-k,vImpD); iC=vec4(0.); iN=vec4(0.); iW=vec3(0.); view(k,1.-w); view(k+1.,w);
+    float alphaAt(){ float k=floor(vImp.x); view(k+(second(mix(smoothstep(.4,.6,vImp.x-k),vImp.x-k,vImpD))?1.:0.));
       vec2 q=vImpP*vec2(${FRAME.w / 2}.,${FRAME.h}.), dx=dFdx(q), dy=dFdy(q); float m=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy)))); return iC.a<.16?0.:.225+.55*min(iC.a*(1.12+.09*m),1.); }`,
     surface: /* glsl */`${NEEDLE_GLSL}
     void surface(inout Surface s){
-      vec3 a=iC.rgb/max(iC.a,1e-3); float leaf=smoothstep(-.03,.09,(a.g-a.r)/(a.g+a.r)), d=(vSeed-.5)*.35; a*=mix(vec3(mix(.86,1.12,vSeed)),1.+d*vec3(.6,.376,-.2),leaf);
-      needles(s,a,normalize(iW+vec3(0.,1e-4,0.)),iN.a/max(iC.a,1e-3),leaf,0.); s.trans*=1.5;
+      vec3 a=iC.rgb; float leaf=smoothstep(-.03,.09,(a.g-a.r)/(a.g+a.r)), d=(vSeed-.5)*.35; a*=mix(vec3(mix(.86,1.12,vSeed)),1.+d*vec3(.6,.376,-.2),leaf);
+      needles(s,a,normalize(iW+vec3(0.,1e-4,0.)),iN.a,leaf,0.); s.trans*=1.5;
     }`,
   });
 }

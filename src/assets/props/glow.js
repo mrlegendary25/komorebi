@@ -23,7 +23,7 @@ void main(){
   float d2=dot(l,l), d=sqrt(d2), flat2=max(length(l.xz),.05), c=-dot(l.xz,front)/flat2, steep=l.y/flat2;
   float beam=vAxis.w>.5?smoothstep(-.02,.40,c):.22+.78*smoothstep(.35,.92,abs(c)); // windows shine to the front, fire boxes to front and back
   if(vAxis.w<.5) beam*=smoothstep(2.7,1.5,steep)*smoothstep(-1.1,-.4,steep); // roof and pedestal of the lantern are in the way
-  float e=vShape.x*vShape.x/(d2+.06)*clamp(dot(octDec(texelFetch(tPre,q,0).xy),l)/d*.88+.12,0.,1.)*beam*smoothstep(vShape.y,vShape.y*.35,d)*smoothstep(vShape.z,vShape.z*1.5+.001,flat2);
+  float e=vShape.x*vShape.x/(d2+.06)*clamp(dot(octDec(texelFetch(tPre,q,0).xy*2.-1.),l)/d*.88+.12,0.,1.)*beam*smoothstep(vShape.y,vShape.y*.35,d)*smoothstep(vShape.z,vShape.z*1.5+.001,flat2);
   o=vec4(vec3(1.,.50,.17)*e*vPow*uStrength,1.);
 }`;
 

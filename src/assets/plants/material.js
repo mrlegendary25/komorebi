@@ -10,7 +10,7 @@ const UNIFORMS = /* glsl */`
 uniform highp sampler2DArray uPlantC, uPlantN;
 uniform vec4 uTintA, uTintB; // rgb multiplier for shade-grown and light-grown plants, a = variation between leaves / between plants
 uniform vec4 uGloss;         // roughness, strength of the light coming through, normal strength, ambient floor near the soil
-uniform vec4 uMove;          // sway (m), flutter (m), 1 = follow the ground, 1 = soft normals
+uniform vec4 uMove;          // sway (m), flutter (m), 1 = follow the ground (+2 = last level of detail, sinks into the ground at its end), 1 = soft normals
 uniform vec4 uMore;          // growth of the coverage per mip level (low for feathery leaves), share of yellow-green plants, shine, wear
 `;
 const VERTEX = /* glsl */`
@@ -31,13 +31,11 @@ void vertexObject(inout Vertex v){
       float seen=hw*abs(c); v.pos+=a*(abs(e)<.1?0.:sign(e))*max(px-seen,0.); vThin=clamp(seen*1.25/px,.55,1.);
     } else v.pos+=v.nrm*max(px-.0015,0.);
   }
-  #ifdef LAST_LOD
-  float k=1.-smoothstep(uLodRange.z-(uLodRange.w-uLodRange.z),uLodRange.w,d); v.pos*=mix(vec3(.55,.12,.55),vec3(1.),k);
-  #endif
+  if(uMove.z>1.5){ float k=1.-smoothstep(uLodRange.z-(uLodRange.w-uLodRange.z),uLodRange.w,d); v.pos*=mix(vec3(.55,.12,.55),vec3(1.),k); }
 }
 vec3 vertexWorld(vec3 wp,Vertex v,float t){
   float rel=max(wp.y-v.origin.y,0.);
-  if(uMove.z>.5) wp.y=groundHeight(wp.xz)+v.pos.y*v.scale+(v.origin.y-groundHeight(v.origin.xz));
+  if(mod(uMove.z,2.)>.5) wp.y=groundHeight(wp.xz)+v.pos.y*v.scale+(v.origin.y-groundHeight(v.origin.xz));
   float k=v.col.b*v.scale;
   wp+=windOffset(wp,k*uMove.x,k*uMove.y,fract(v.seed*7.13+v.col.a),t);
   if(uCarOn>.5){ // the car pushes plants aside and flattens what is below it
@@ -52,15 +50,16 @@ vec3 vertexWorld(vec3 wp,Vertex v,float t){
 const ALPHA = /* glsl */`${BAKE_GLSL}
 const float BIAS=-.7; // the picture is reconstructed from a smaller one, so textures are read one step sharper
 float atlasLayer(){ return max(0.,floor(vTan.w*127.+.5)); }
+vec4 gCard;
 float alphaAt(){
-  if(vTan.w<.004) return .225+.55*vThin; // solid strips, the core dithers between .225 and .775
-  float a=texture(uPlantC,vec3(vUV,atlasLayer()),BIAS).a; vec2 dx=dFdx(vUV)*${SIZE}.,dy=dFdy(vUV)*${SIZE}.;
-  float major=sqrt(max(dot(dx,dx),dot(dy,dy)))+1e-6, minor=max(abs(dx.x*dy.y-dx.y*dy.x)/major,major/8.); a*=1.+max(log2(minor)+BIAS,0.)*uMore.x;
+  gCard=texture(uPlantC,vec3(vUV,atlasLayer()),BIAS); if(vTan.w<.004) return .225+.55*vThin; // solid strips, the core dithers between .225 and .775
+  float a=gCard.a; vec2 dx=dFdx(vUV)*${SIZE}.,dy=dFdy(vUV)*${SIZE}.;
+  float major=sqrt(max(dot(dx,dx),dot(dy,dy)))+1e-6, minor=max(abs(dx.x*dy.y-dx.y*dy.x)/major,major/4.); a*=1.+max(log2(minor)+BIAS,0.)*uMore.x;
   return mix(a,saturate((a-.5)/max(fwidth(a),.02)+.5),smoothstep(.1,.2,uMore.x));
 }`;
 const SURFACE = /* glsl */`
 void surface(inout Surface s){
-  vec3 uvw=vec3(vUV,atlasLayer()); vec4 c=texture(uPlantC,uvw,BIAS), m=texture(uPlantN,uvw,BIAS);
+  vec4 c=gCard, m=texture(uPlantN,vec3(vUV,atlasLayer()),BIAS);
   vec3 N=normalize(vN), n=cardNormal(m.rg,N,vTan.xyz,uGloss.z); bool back=!gl_FrontFacing;
   if(back) n=uMove.w>.5?normalize(n+N*.4):-n; // clusters of leaves keep the normal of the whole crown
   vec3 V=uCam-vWP; float dist=length(V); V/=dist; n=normalize(n+V*max(0.,.22-dot(n,V))); // bent normals must not turn away from the viewer, or the leaf glares
@@ -101,8 +100,8 @@ export function plantMaterials(atlas) {
   /** shade / sun: colour multiplier for plants in the dark forest and in open light. odd: share of yellow-green plants. shine: mirror strength. wear: blotches and dirt. */
   return ({ name, shade = [0.86, 0.97, 1.04], sun = [1.12, 1.04, 0.8], leafVar = 0.35, plantVar = 0.3, roughness = 0.5, trans = 1, bump = 1, floor = 0.35, solid = 0.22, odd = 0, shine = 1, wear = 1, sway = 0.05, flutter = 0.012, hug = false, soft = false, last = false, shadow = true }) => createMaterial({
     name, scatter: true, side: 'double', attrs: ['uv', 'color', 'tangent'], probe: false, shadow, perKind: ['uTintA', 'uTintB', 'uGloss', 'uMove', 'uMore'],
-    defines: { UNDERGROWTH: 1, ...(last ? { LAST_LOD: 1 } : {}) },
-    uniforms: { ...shared, uTintA: v(new THREE.Vector4(...shade, leafVar)), uTintB: v(new THREE.Vector4(...sun, plantVar)), uGloss: v(new THREE.Vector4(roughness, trans, bump, floor)), uMove: v(new THREE.Vector4(sway, flutter, hug ? 1 : 0, soft ? 1 : 0)), uMore: v(new THREE.Vector4(solid, odd, shine, wear)) },
+    defines: { UNDERGROWTH: 1 },
+    uniforms: { ...shared, uTintA: v(new THREE.Vector4(...shade, leafVar)), uTintB: v(new THREE.Vector4(...sun, plantVar)), uGloss: v(new THREE.Vector4(roughness, trans, bump, floor)), uMove: v(new THREE.Vector4(sway, flutter, (hug ? 1 : 0) + (last ? 2 : 0), soft ? 1 : 0)), uMore: v(new THREE.Vector4(solid, odd, shine, wear)) },
     uniformsGLSL: UNIFORMS, varyings: 'flat vec3 vPlant; float vThin;',
     vertexDecl: 'uniform highp sampler3D uSkyVis;',
     vertex: VERTEX, alpha: ALPHA, surface: SURFACE,

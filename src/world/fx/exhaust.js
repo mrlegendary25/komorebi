@@ -31,7 +31,7 @@ void main(){ // marched in the space of the pipe, so the flame has volume from e
 /** Two flame points in each of the two flat outlets, in car space, read from the metal lips of the car. null if there are none. */
 export function findPipes(root) {
   const pts = [], p = new THREE.Vector3(), inv = root.matrixWorld.clone().invert();
-  root.traverse(m => { if (m.name !== 'steel' || !m.isMesh) return; const a = m.geometry.attributes.position; for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld).applyMatrix4(inv); if (p.z < -1.85 && p.y > 0.22 && p.y < 0.44 && p.x > 0.3 && p.x < 0.95) pts.push([p.x, p.y, p.z]); } });
+  root.traverse(m => { const [from, to] = m.userData.ranges?.steel || []; if (!to) return; const a = m.geometry.attributes.position; for (let i = from; i < to; i++) { p.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld).applyMatrix4(inv); if (p.z < -1.85 && p.y > 0.22 && p.y < 0.44 && p.x > 0.3 && p.x < 0.95) pts.push([p.x, p.y, p.z]); } });
   if (pts.length < 40) return null; const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y = (Math.min(...ys) + Math.max(...ys)) / 2, flip = ([x, h, z]) => [-x, h, z];
   const end = x => [x, y, Math.min(...pts.filter(q => Math.abs(q[0] - x) < 0.03).map(q => q[2]))], inner = end(x0 + 0.27 * (x1 - x0)), outer = end(x1 - 0.27 * (x1 - x0));
   return [outer, inner, flip(inner), flip(outer)];

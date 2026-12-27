@@ -7,20 +7,26 @@ import { SkyVisibility } from './skyvis.js';
 import { Sky } from './sky.js';
 import { Probe } from './probe.js';
 import { Post } from './post.js';
-import { rt, Pass } from './pass.js';
+import { rt, Pass, SLIM } from './pass.js';
 import { Scatter } from './scatter.js';
 import { applyMaterial, createMaterial } from './material.js';
 import { createLight, createUnpack } from './light.js';
+import { rng } from './rng.js';
 
-// scale: drawn pixels per side, the rest comes from earlier frames. pixels: most pixels of the finished picture. lod: how far every level of detail reaches.
-// grove: share of the extra undergrowth between the plants of the layout. litter: reach of the loose leaves. shadow: texels of the shadow maps per side.
+// drawn: pixels worked out for every picture. pixels: most pixels of the finished picture, the ones in between come from earlier frames: half as many per side are enough, see post.js.
+// lod: how far every level of detail reaches. trees: the same for everything with a crown, there it shows most: from afar the leaves are large flat cards. grove: share of the extra undergrowth between the plants of the layout. litter: reach of the loose leaves. shadow: texels of the shadow maps per side.
 export const QUALITY = {
-  low:    { scale: 0.50, pixels: 1.5e6, shadowTaps: 4, probeFaces: 1, probeRest: 2, probeSize: 96, lod: 0.6, litter: 0.6, shadow: 1, grove: 0, relief: 0, volumetric: true, mb: true },
-  medium: { scale: 0.67, pixels: 2.1e6, shadowTaps: 6, probeFaces: 1, probeRest: 1, probeSize: 192, lod: 1.0, litter: 1.0, shadow: 1, grove: 0, relief: 10, volumetric: true, mb: true },
-  high:   { scale: 0.80, pixels: 8.3e6, shadowTaps: 10, probeFaces: 1, probeRest: 1, probeSize: 256, lod: 1.5, litter: 1.25, shadow: 1, grove: 0, relief: 18, volumetric: true, mb: true },
-  ultra:  { scale: 0.72, pixels: 8.3e6, shadowTaps: 10, probeFaces: 1, probeRest: 1, probeSize: 256, lod: 2.4, litter: 1.4, shadow: 1.5, grove: 0.5, relief: 18, volumetric: true, mb: true },
-  max:    { scale: 0.70, pixels: 8.3e6, shadowTaps: 12, probeFaces: 1, probeRest: 1, probeSize: 256, lod: 3.6, litter: 1.6, shadow: 2, grove: 1, relief: 22, volumetric: true, mb: true },
+  low:    { drawn: 4.2e5, pixels: 1.5e6, shadowTaps: 4, probeFaces: 1, probeRest: 2, probeSize: 96, lod: 0.6, trees: 0.6, litter: 0.6, shadow: 1, grove: 0, relief: 0, volumetric: true, mb: true },
+  medium: { drawn: 8.2e5, pixels: 3.6e6, shadowTaps: 6, probeFaces: 1, probeRest: 1, probeSize: 192, lod: 1.0, trees: 2.0, litter: 1.0, shadow: 1, grove: 0, relief: 12, volumetric: true, mb: true },
+  high:   { drawn: 1.6e6, pixels: 5.5e6, shadowTaps: 10, probeFaces: 1, probeRest: 1, probeSize: 256, lod: 1.5, trees: 2.0, litter: 1.25, shadow: 1, grove: 0, relief: 18, volumetric: true, mb: true },
+  ultra:  { drawn: 2.4e6, pixels: 8.3e6, shadowTaps: 10, probeFaces: 1, probeRest: 1, probeSize: 256, lod: 2.4, trees: 2.4, litter: 1.4, shadow: 1.5, grove: 0.5, relief: 18, volumetric: true, mb: true },
+  max:    { drawn: 4.1e6, pixels: 8.3e6, shadowTaps: 12, probeFaces: 1, probeRest: 1, probeSize: 256, lod: 3.6, trees: 3.6, litter: 1.6, shadow: 2, grove: 1, relief: 22, volumetric: true, mb: true },
 };
+/**
+ * Drawn share of a finished picture of W x H, per side. A finished pixel costs about a fifth of a drawn one: a window smaller than the level allows gets more drawn ones for its time.
+ * But no more than 0.7 per side from two million pixels on, the rest of the time is better spent on a higher frame rate. Below that the share grows up to every pixel.
+ */
+export const drawnShare = (q, W, H) => Math.min(1, Math.max(0.7, 1.3 - W * H * 3e-7), Math.sqrt((q.drawn + Math.max(0, q.pixels - W * H) * 0.2) / (W * H)));
 export const LEVELS = Object.keys(QUALITY);
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 
@@ -30,12 +36,13 @@ export class Engine {
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.autoClear = false; r.info.autoReset = false; r.setPixelRatio(1); r.sortObjects = true;
     // Draw calls with the same program follow each other: changing it costs the driver more than the draw itself.
     const rank = m => (m.rank ||= r.properties.get(m).currentProgram?.id || 0); r.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || rank(a.material) - rank(b.material) || a.material.id - b.material.id || a.z - b.z || a.id - b.id);
+    const first = r.getContext().getExtension('WEBGL_provoking_vertex'); first?.provokingVertexWEBGL(first.FIRST_VERTEX_CONVENTION_WEBGL); // flat values come from the first corner of a triangle, as Metal and Direct3D do it. Otherwise the browser writes every index list anew for every picture
     this.gl = r.getContext(); this.quality = { ...QUALITY[quality], name: quality }; createMaterial.shadowTaps = this.quality.shadowTaps;
     this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false;
-    this.sky = new Sky(); this.skyvis = new SkyVisibility(); this.shadows = new Shadows(); this.probe = new Probe(this.quality.probeSize); this.post = new Post(); this.light = createLight(this.probe.uEnv, this.post.invViewProj); this.unpack = createUnpack(this.post.invViewProj); G.uTaps.value = this.quality.shadowTaps; this.shadows.setScale(this.quality.shadow);
+    this.sky = new Sky(); this.skyvis = new SkyVisibility(); this.shadows = new Shadows(); this.probe = new Probe(this.quality.probeSize); this.post = new Post(); this.light = createLight(this.probe.uEnv, this.post.invViewProj); this.unpack = createUnpack(this.post.invViewProj, { uLens: this.post.lens, uOut: this.post.out }); G.uTaps.value = this.quality.shadowTaps; this.shadows.setScale(this.quality.shadow);
     this.scatter = new Scatter(this); this.frame = 0; this.time = 0; this.meshes = []; this.timers = {}; this.pending = []; this.timing = false; this.timerExt = this.gl.getExtension('EXT_disjoint_timer_query_webgl2');
     this.beforeProbe = null; this.hideInProbe = [];
-    G.uNoise.value = makeNoise(); this.setLanes(new Uint8Array([255]), 1); // no lanes yet
+    [G.uNoise.value, G.uNoise3.value] = noiseTables(); this.setLanes(new Uint8Array([255]), 1); // no lanes yet
     this.addMesh(this.sky.mesh);
     this.shadows.onBeforeCascade = (i, c, rad) => this.scatter.fillShadow(i, c, rad);
     this.probe.onFace = (p, cam) => this.scatter.fillProbe(p, cam);
@@ -63,13 +70,13 @@ export class Engine {
   /** Keeps plants out of the line from the camera to this point. */
   sight(x, y, z, on) { G.uSight.value.set(x, y, z, on); }
   bakeVisibility(crowns) { for (let i = 5; i < crowns.length; i += 7) crowns[i] *= 0.5; /* light scatters from leaf to leaf, so a crown swallows less than its leaves cover */ this.skyvis.bake(this.renderer, crowns); this.skyBaked = true; this.shadows.force = true; this.probe.warm = 0; }
-  resize(W, H, scale = this.quality.scale) {
+  resize(W, H, scale = drawnShare(this.quality, W, H)) {
     this.W = W; this.H = H; const w = Math.max(64, Math.round(W * scale / 2) * 2), h = Math.max(64, Math.round(H * scale / 2) * 2); this.w = w; this.h = h; G.uMip.value = Math.max(-1, Math.min(0, Math.log2(h / H)));
     this.renderer.setSize(W, H, false);
     this.depth?.dispose(); this.rGeo?.dispose(); this.rPre?.dispose(); this.rLit?.dispose(); this.rMain?.dispose();
     this.depth = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); const N = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
     this.rGeo = rt(w, h, { ...N, type: THREE.UnsignedIntType, format: THREE.RGBAIntegerFormat, depthBuffer: true, depthTexture: this.depth }); this.rGeo.texture.internalFormat = 'RGBA32UI'; // see TARGETS in glsl.js
-    this.rPre = rt(w, h, N); this.rLit = rt(w, h); this.rMain = rt(w, h, { depthBuffer: true, depthTexture: this.depth }); this.rMain.texture = this.rLit.texture; this.renderer.initRenderTarget(this.rLit); this.renderer.initRenderTarget(this.rMain); /* both now: setting up the second one empties the shared picture */ // the car is drawn into the picture of the light pass, which itself has to read the depth
+    this.rPre = rt(w, h, { ...N, count: 2 }); const [facing, move] = this.rPre.textures; facing.format = THREE.RGFormat; facing.type = THREE.UnsignedByteType; move.minFilter = move.magFilter = THREE.LinearFilter; this.rLit = rt(w, h, SLIM); this.rMain = rt(w, h, { depthBuffer: true, depthTexture: this.depth }); this.rMain.texture = this.rLit.texture; this.renderer.initRenderTarget(this.rLit); this.renderer.initRenderTarget(this.rMain); /* both now: setting up the second one empties the shared picture */ // the car is drawn into the picture of the light pass, which itself has to read the depth
     G.uRes.value.set(w, h, 1 / w, 1 / h); this.post.resize(w, h, W, H); this.post.reset = true;
   }
   /** Hands every shader to the driver at once, so that its threads translate them side by side. Without this the first picture waits for one after the other. */
@@ -109,37 +116,40 @@ export class Engine {
     this._t('shadow', () => this.shadows.update(r, i => this._seen(LAYER.SHADOW0 + i), camera, this.frame, () => this._pass('shadow')));
     if (this.probe.enabled !== false && (this.probe.warm < 6 || this.frame % (this.quality.probeRest || 1) === 0)) this._t('probe', () => { this._pass('probe'); this.beforeProbe?.(true); const c = G.uCam.value.clone(); G.uCam.value.copy(this.probe.pos); this.probe.update(r, this._seen(LAYER.PROBE), this.quality.probeFaces); G.uCam.value.copy(c); this.beforeProbe?.(false); });
 
-    const n = (this.frame % 32) + 1, jx = halton(n, 2) - 0.5, jy = halton(n, 3) - 0.5; P.taa.u.uJit.value.set(jx, jy);
+    const n = (this.frame % 32) + 1, jx = halton(n, 2) - 0.5, jy = halton(n, 3) - 0.5; P.jit.value.set(jx, jy);
     camera.projectionMatrix.elements[8] -= (2 * jx) / this.w; camera.projectionMatrix.elements[9] -= (2 * jy) / this.h; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-    P.invProj.value.copy(camera.projectionMatrixInverse); P.proj.value.copy(camera.projectionMatrix); P.view.value.copy(camera.matrixWorldInverse); P.invViewProj.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
+    P.invProj.value.copy(camera.projectionMatrixInverse); P.proj.value.copy(camera.projectionMatrix); P.view.value.copy(camera.matrixWorldInverse); P.invViewProj.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse); P.aim(camera.projectionMatrix);
     const solid = this._seen(LAYER.MAIN, LAYER.PRE, LAYER.LIT); camera.layers.set(LAYER.MAIN); camera.layers.enable(LAYER.PRE);
     this._t('geometry', () => { this._pass('pre'); r.setRenderTarget(this.rGeo); r.setClearColor(0, 0); r.clear(true, true, false); r.render(solid, camera); }); camera.layers.set(LAYER.MAIN); camera.layers.enable(LAYER.LIT);
     this._t('unpack', () => { const u = this.unpack.u; u.tG.value = this.rGeo.texture; u.tDepth.value = this.depth; this.unpack.render(r, this.rPre); });
-    G.uAOStrength.value = +S.ao;
-    if (S.ao) this._t('ao', () => { const g = P.gtao.u; g.tDepth.value = this.depth; g.tPre.value = this.rPre.texture; g.uRadius.value = S.aoRadius; P.gtao.render(r, P.rAO); const b = P.aoBlur.u; b.tAO.value = P.rAO.texture; b.tDepth.value = this.depth; b.tPre.value = this.rPre.texture; P.aoBlur.render(r, P.rAO2); G.uAO.value = P.rAO2.texture; });
+    const [pre, move] = this.rPre.textures, air = S.volumetric && this.quality.volumetric; G.uAOStrength.value = +S.ao;
+    if (S.ao || air) this._t('half', () => { P.half.u.tDepth.value = this.depth; P.half.render(r, P.rZ); });
+    if (S.ao) this._t('ao', () => { const g = P.gtao.u, b = P.aoBlur.u; g.tZ.value = P.rZ.texture; g.tPre.value = pre; g.uRadius.value = S.aoRadius; P.gtao.render(r, P.rAO); b.tAO.value = P.rAO.texture; b.tMove.value = move; b.tPre.value = pre; P.aoBlur.render(r, P.rAO2); G.uAO.value = P.rAO2.texture; });
     this._t('light', () => { const u = this.light.u; u.tG.value = this.rGeo.texture; u.tDepth.value = this.depth; r.setRenderTarget(this.rLit); r.clear(true, false, false); this.light.render(r, this.rLit); });
     this._t('car', () => { this._pass('main'); r.setRenderTarget(this.rMain); r.render(solid, camera); });
     this._t('alpha', () => { camera.layers.set(LAYER.TRANSPARENT); r.render(this._seen(LAYER.TRANSPARENT), camera); camera.layers.set(LAYER.MAIN); });
 
-    let src = this.rMain.texture;
-    if (S.volumetric && this.quality.volumetric) this._t('air', () => { P.volume.u.tDepth.value = this.depth; P.volume.render(r, P.rVol); const a = P.atmos.u; a.tCol.value = src; a.tVol.value = P.rVol.texture; a.tDepth.value = this.depth; P.atmos.render(r, P.rAtm); src = P.rAtm.texture; });
-    this._t('taa', () => { const t = P.taa.u, out = P.hist[P.hi], prev = P.hist[1 - P.hi]; t.tCol.value = src; t.tHist.value = prev.texture; t.tPre.value = this.rPre.texture; t.tDepth.value = this.depth; t.uReset.value = P.reset ? 1 : 0; P.taa.render(r, out); P.hi = 1 - P.hi; src = out.texture; });
-    if (S.dof) this._t('dof', () => { const d = P.dof.u; d.tCol.value = src; d.tDepth.value = this.depth; d.uFocus.value = S.dof.focus; d.uAperture.value = S.dof.aperture; P.dof.render(r, P.rDof); src = P.rDof.texture; });
-    if (S.motionBlur > 0) this._t('blur', () => { P.tileMax.u.tPre.value = this.rPre.texture; P.tileMax.render(r, P.rTile); P.neighMax.u.tT.value = P.rTile.texture; P.neighMax.render(r, P.rNeigh); const m = P.mblur.u; m.tCol.value = src; m.tPre.value = this.rPre.texture; m.tDepth.value = this.depth; m.tN.value = P.rNeigh.texture; m.uShutter.value = S.motionBlur * Math.min(2, (1 / 60) / Math.max(dt, 1 / 240)) * 1.15; P.mblur.render(r, P.rMB); src = P.rMB.texture; });
-    if (this.late) this._t('late', () => { src = this.late.render(r, camera, src); }); // rain, dust and flames of world/fx/late.js, drawn sharp over the finished picture
+    this._t('air', () => { if (air) { P.volume.u.tZ.value = P.rZ.texture; P.volume.render(r, P.rVol); } const a = P.atmos.u; a.uAir.value = +air; a.tCol.value = this.rMain.texture; a.tVol.value = P.rVol.texture; a.tMove.value = move; a.tZ.value = P.rZ.texture; P.atmos.render(r, P.rAtm); });
+    let src = P.hist[P.hi].texture;
+    this._t('taa', () => { const t = P.taa.u; t.tCol.value = P.rAtm.texture; t.tHist.value = P.hist[1 - P.hi].texture; t.tMove.value = move; t.uReset.value = P.reset ? 1 : 0; P.taa.render(r, P.hist[P.hi]); P.hi = 1 - P.hi; });
+    if (S.dof) this._t('dof', () => { const d = P.dof.u; d.tCol.value = src; d.tDepth.value = this.depth; d.uFocus.value = S.dof.focus; d.uAperture.value = S.dof.aperture; P.dof.render(r, P.rDof ||= rt(this.W, this.H)); src = P.rDof.texture; });
+    const blur = S.motionBlur > 0; P.shutter.value = blur ? S.motionBlur * Math.min(2, (1 / 60) / Math.max(dt, 1 / 240)) * 1.15 : 0;
+    if (blur) this._t('blur', () => { P.tileMax.u.tMove.value = move; P.tileMax.render(r, P.rTile); P.neighMax.u.tT.value = P.rTile.texture; P.neighMax.render(r, P.rNeigh); const m = P.mblur.u; m.tCol.value = src; m.tMove.value = move; m.tN.value = P.rNeigh.texture; P.mblur.render(r, P.rMB); });
+    let late = false; if (this.late) this._t('late', () => { late = this.late.prepare(r, camera); }); // rain, dust and flames of world/fx/late.js: they are drawn sharp over the finished picture
+    if (blur || late) this._t('compose', () => { const c = P.compose.u; c.tCol.value = src; c.tBlur.value = P.rMB.texture; c.tMove.value = move; P.compose.render(r, P.rOut); if (late) this.late.draw(r, camera, P.rOut); src = P.rOut.texture; });
     this._t('bloom', () => {
       let s = src, w = this.W, h = this.H; P.mips.forEach((m, i) => { P.down.u.tS.value = s; P.down.u.uPx.value.set(1 / w, 1 / h); P.down.u.uFirst.value = i ? 0 : 1; P.down.render(r, m.a); s = m.a.texture; w = m.a.width; h = m.a.height; });
       let b = P.mips[P.mips.length - 1].a; for (let i = P.mips.length - 2; i >= 0; i--) { const m = P.mips[i]; P.up.u.tS.value = b.texture; P.up.u.tB.value = m.a.texture; P.up.u.uPx.value.set(1 / b.width, 1 / b.height); P.up.render(r, m.b); b = m.b; }
-      const e = P.expo.u; e.tS.value = P.mips[Math.min(3, P.mips.length - 1)].a.texture; e.tPrev.value = P.exp[1 - P.ei].texture; e.uRate.value = P.reset ? 1 : 1 - Math.exp(-dt * 1.6); P.expo.render(r, P.exp[P.ei]);
-      const f = P.final.u; f.tCol.value = src; f.tBloom.value = b.texture; f.tExpo.value = P.exp[P.ei].texture; f.uBloom.value = S.bloom; f.uExposure.value = S.exposure * (this.sky.preset?.exposure ?? 1); f.uAuto.value = S.autoExposure; f.uGrain.value = S.grain; f.uVig.value = S.vignette; f.uSharp.value = S.sharpen; f.uSat.value = S.saturation; f.uCon.value = S.contrast; P.final.render(r, null); P.ei = 1 - P.ei; });
+      const e = P.expo.u; e.tS.value = P.mips[Math.min(2, P.mips.length - 1)].a.texture; e.tPrev.value = P.exp[1 - P.ei].texture; e.uRate.value = P.reset ? 1 : 1 - Math.exp(-dt * 1.6); P.expo.render(r, P.exp[P.ei]);
+      const f = P.final.u; f.tCol.value = src; f.tBloom.value = b.texture; f.tExpo.value = P.exp[P.ei].texture; f.uBloom.value = S.bloom * 0.62; /* the finest step of the glow is the picture itself */ f.uExposure.value = S.exposure * (this.sky.preset?.exposure ?? 1); f.uAuto.value = S.autoExposure; f.uGrain.value = S.grain; f.uVig.value = S.vignette; f.uSharp.value = S.sharpen; f.uSat.value = S.saturation; f.uCon.value = S.contrast; P.final.render(r, null); P.ei = 1 - P.ei; });
     P.reset = false;
     for (const m of this.meshes) if (m.userData.prevMatrix) m.userData.prevMatrix.copy(m.matrixWorld);
   }
 }
 
-function makeNoise() { // cheap high-passed noise, tiles at 128
-  const n = 128, a = new Float32Array(n * n * 4); let s = 12345; const rnd = () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) + 3266489917 | 0) >>> 0) / 4294967296; for (let i = 0; i < a.length; i++) a[i] = rnd();
-  const b = new Uint8Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (let c = 0; c < 4; c++) { let m = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) m += a[(((y + j + n) % n) * n + ((x + i + n) % n)) * 4 + c]; b[(y * n + x) * 4 + c] = Math.max(0, Math.min(255, (0.5 + (a[(y * n + x) * 4 + c] - m / 9) * 0.9) * 255)); }
-  const t = new THREE.DataTexture(b, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+/** Tables of random numbers behind vnoise and vnoise3. */
+function noiseTables() {
+  const r = rng('noise'), fill = n => Uint8Array.from({ length: n * 4 }, () => r() * 256), flat = new THREE.DataTexture(fill(128 * 128), 128, 128), deep = new THREE.Data3DTexture(fill(32 * 32 * 32), 32, 32, 32);
+  for (const t of [flat, deep]) { t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; } return [flat, deep];
 }
 function flatGround() { const t = new THREE.DataTexture(new Float32Array(4), 2, 2, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; return t; }

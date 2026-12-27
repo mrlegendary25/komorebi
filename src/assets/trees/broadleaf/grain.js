@@ -26,7 +26,7 @@ export function grainTile() {
 export const GRAIN = /* glsl */`
 vec3 gGrain=vec3(.5,1.,.5); float gFar=0.;
 void leafGrain(vec2 p,vec2 shift){
-  vec2 x=dFdx(p),y=dFdy(p); float px=log2(max(sqrt(.5*(dot(x,x)+dot(y,y))),1e-4)),L=-px-1.585; gFar=smoothstep(2.,-.5,L); L=min(L,0.); // L: octaves between a real leaf and one of three pixels
-  float k=floor(L),f=L-k,s=exp2(k)/${ACROSS}.,lod=px+k+${Math.log2(SIZE / ACROSS).toFixed(1)}; vec2 u=p*s; // two neighbouring octaves blend into each other
-  vec3 leaf=mix(textureLod(uGrain,u+shift,lod).rgb,textureLod(uGrain,u.yx*2.+shift.yx+.37,lod+1.).rgb,f),sprig=textureLod(uGrain,p/${ACROSS * 5}.+shift.yx,max(px+1.7,0.)+1.5).rgb-.5;
-  gGrain=saturate((leaf-.5)*1.4/sqrt(f*f+(1.-f)*(1.-f))+sprig*1.5+.5); }`;
+  vec2 x=dFdx(p),y=dFdy(p); float px=log2(max(sqrt(.5*(dot(x,x)+dot(y,y))),1e-4))+gMip,L=-px-1.585; gFar=smoothstep(2.,-.5,L); // L: octaves between a real leaf and one of three pixels of the finished picture (gMip: how much finer that is than the drawn one)
+  float k=floor(min(L,0.)+fract(ign(gl_FragCoord.xy+9.)+uFrame*.38197)); vec2 u=p*exp2(k)/${ACROSS}.; // two neighbouring octaves blend into each other, pixel by pixel
+  vec3 leaf=textureLod(uGrain,(fract(k*.5)>.25?u.yx+.37:u)+shift,px+k+${Math.log2(SIZE / ACROSS).toFixed(1)}).rgb,sprig=textureLod(uGrain,p/${ACROSS * 5}.+shift.yx,max(px+1.7,0.)+1.5).rgb-.5;
+  gGrain=saturate((leaf-.5)*1.4+sprig*1.5+.5); }`;

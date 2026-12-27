@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { G } from './globals.js';
 import { LAYER } from './layers.js';
+import { KINDS } from './material.js';
 import { Pool } from './pool.js';
 
 const CELL = 16, HALF = 1024, GRID = (HALF * 2) / CELL, BLOCK = 4, REACH = CELL * 0.72; // covers -1024..1024. BLOCK x BLOCK cells are looked at together first
@@ -16,7 +17,7 @@ class List { // the instances of one kind in one level, shared by all parts of t
   one(src, i) { if (this.n >= this.cap) this._grow(this.n + 1); if (this.n >= this.cap) return; const d = this.data; for (let k = 0, a = i * 8, b = this.n * 8; k < 8; k++) d[b + k] = src[a + k]; this.n++; }
   end() { for (const m of this.meshes) { m.geometry.instanceCount = this.n; m.visible = this.n > 0; } }
   mesh(geometry, material, layer) {
-    const g = new THREE.InstancedBufferGeometry(); g.index = geometry.index; for (const k in geometry.attributes) g.setAttribute(k, k === 'position' ? geometry.attributes[k] : pack(geometry.attributes[k])); this.tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+    const g = new THREE.InstancedBufferGeometry(); g.index = outsideFirst(geometry); for (const k in geometry.attributes) g.setAttribute(k, pack(geometry.attributes[k], k)); this.tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
     Pool.blank(g); this.geos.push(g);
     const m = new THREE.Mesh(g, material); m.frustumCulled = false; m.matrixAutoUpdate = false; m.layers.set(layer); this.meshes.push(m); return m;
   }
@@ -39,13 +40,23 @@ class Horizon {
     const q = (RAYS - 1) / (2 * this.half), g = w / d; if (Math.abs(a) + g > this.half) return false; /* not covered by the fan, a tilted camera can see it */ const lo = Math.max(0, Math.floor((a - g + this.half) * q)), hi = Math.min(RAYS - 1, Math.ceil((a + g + this.half) * q)); for (let r = lo; r <= hi; r++) if (this.slope[r * FAR + i] < s) return false; return true;
   }
 }
-const packed = new WeakMap();
-/** Floats that do not need all their bits shrink to 16: every vertex of the forest is read again for every plant, and a graphics card without own memory feels each byte. */
-function pack(a) {
-  if (!(a.array instanceof Float32Array) || a.isInterleavedBufferAttribute) return a; if (packed.has(a)) return packed.get(a); const src = a.array, w = a.itemSize; let lo = 1e9, hi = -1e9; for (let i = 0; i < src.length; i++) { const v = src[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
-  const W = w === 3 ? 4 : w, unit = lo >= 0 && hi <= 1, norm = !unit && lo >= -1.0001 && hi <= 1.0001; let out = a;
-  if (unit || norm) { const d = unit ? new Uint16Array(a.count * W) : new Int16Array(a.count * W), k = unit ? 65535 : 32767; for (let i = 0; i < a.count; i++) for (let j = 0; j < w; j++) d[i * W + j] = Math.round(Math.max(-1, Math.min(1, src[i * w + j])) * k); out = new THREE.BufferAttribute(d, W, true); }
-  else if (w === 4 && hi < 2048 && lo > -2048) out = new THREE.Float16BufferAttribute(src, 4);
+const sorted = new WeakMap();
+/** Draw order of the leaves of a plant: the outer ones first, whatever side it is seen from. What lies behind them is then dropped by the depth test before it costs anything. Triangles that share corners stay together. */
+function outsideFirst(geometry) {
+  const { index, attributes: { position: p } } = geometry; if (!index || sorted.has(geometry)) return sorted.get(geometry) ?? index;
+  const I = index.array, parts = [], lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], xyz = i => [p.getX(i), p.getY(i), p.getZ(i)]; for (let i = 0; i < p.count; i++) xyz(i).forEach((v, k) => { lo[k] = Math.min(lo[k], v); hi[k] = Math.max(hi[k], v); });
+  for (let i = 0, last = -1, part; i < I.length; i += 3) { const a = Math.min(I[i], I[i + 1], I[i + 2]), b = Math.max(I[i], I[i + 1], I[i + 2]); if (a > last) parts.push(part = { from: i, to: i, at: [0, 0, 0] }); last = Math.max(last, b); part.to = i + 3; for (let j = 0; j < 3; j++) xyz(I[i + j]).forEach((v, k) => { part.at[k] += v; }); }
+  for (const t of parts) t.far = t.at.reduce((s, v, k) => s + (((v / (t.to - t.from)) - (lo[k] + hi[k]) / 2) / (hi[k] - lo[k] + 1e-3)) ** 2, 0);
+  const out = new I.constructor(I.length); let at = 0; for (const t of parts.sort((a, b) => b.far - a.far)) { out.set(I.subarray(t.from, t.to), at); at += t.to - t.from; }
+  const done = new THREE.BufferAttribute(out, 1); sorted.set(geometry, done); return done;
+}
+const packed = new WeakMap(), PACKED = { normal: 'i16', color: 'half', tangent: 'half' };
+/** Floats that do not need all their bits shrink to 16: every vertex of the forest is read again for every plant, and a graphics card without own memory feels each byte.
+ *  The format depends on the name alone: every other combination would be one more pipeline that the card has to keep ready (see docs/CONTRACT.md). */
+function pack(a, name) {
+  const kind = PACKED[name]; if (!kind || !(a.array instanceof Float32Array) || a.isInterleavedBufferAttribute) return a; if (packed.has(a)) return packed.get(a); const src = a.array, w = a.itemSize; let out;
+  if (kind === 'half') out = w === 4 ? new THREE.Float16BufferAttribute(src, 4) : a;
+  else { const d = new Int16Array(a.count * 4); for (let i = 0; i < a.count; i++) for (let j = 0; j < w; j++) d[i * 4 + j] = Math.round(Math.max(-1, Math.min(1, src[i * w + j])) * 32767); out = new THREE.BufferAttribute(d, 4, true); }
   packed.set(a, out); return out;
 }
 /** Kinds with the same surface and the same ranges as one species: they share materials and cells, so the card does not have to switch between them. The seed of an instance carries the number of its kind. */
@@ -95,13 +106,13 @@ export class Scatter {
   *families() {
     const list = this.stock, by = new Map(); this.stock = null; let lone = 0;
     for (const o of list) { const k = o.lods.every(l => l.parts.every(p => p.material.family)) ? JSON.stringify([o.lods.map(l => l.dist), o.fade, o.shadow, o.probe, o.lodScale]) + o.lods.map(l => l.parts.map(p => p.material.family.key).join('&')).join('/') : `lone${lone++}`; if (!by.has(k)) by.set(k, []); by.get(k).push(o); }
-    for (const kinds of by.values()) for (let i = 0; i < kinds.length; i += 12) { const some = kinds.slice(i, i + 12); yield this.add(some.length > 1 ? family(some) : some[0]); }
+    for (const [k, kinds] of by) for (let i = 0; i < kinds.length; i += KINDS) { const some = kinds.slice(i, i + KINDS); yield this.add(k.startsWith('lone') ? some[0] : family(some)); } // a single kind counts as a family too, it saves a program
   }
   /** Cells of a species around a point in groups, searched again only after some metres. Every user (picture, each shadow cascade, reflection) keeps its own list. */
   _around(sp, slot, x, z, r) {
     const q = (sp.around ??= [])[slot]; if (q && q.r >= r && (q.x - x) ** 2 + (q.z - z) ** 2 < 144) return q.groups;
     const m = r + 12, groups = []; let g = null; for (const c of sp.cells) { if ((c.x - x) ** 2 + (c.z - z) ** 2 > m * m) continue; if (g?.block !== c.block) groups.push(g = { block: c.block, cells: [] }); g.cells.push(c); }
-    if (!slot) groups.sort((a, b) => Math.hypot(a.block.x - x, a.block.z - z) - Math.hypot(b.block.x - x, b.block.z - z)); return (sp.around[slot] = { x, z, r, groups }).groups; // near before far for the picture: what stands behind costs less
+    const far = c => (c.x - x) ** 2 + (c.z - z) ** 2; if (!slot) { groups.sort((a, b) => far(a.block) - far(b.block)); for (const l of groups) l.cells.sort((a, b) => far(a) - far(b)); } return (sp.around[slot] = { x, z, r, groups }).groups; // near before far for the picture: what stands behind costs less
   }
   _look(cam) { this.m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.m4); this.frustum.planes.forEach((p, i) => { const o = i * 4, P = this.planes; P[o] = p.normal.x; P[o + 1] = p.normal.y; P[o + 2] = p.normal.z; P[o + 3] = p.constant; }); }
   /** 0 outside the view, 1 on the border, 2 inside */
@@ -109,10 +120,10 @@ export class Scatter {
   /** One plant of a cell on the border of the view */
   _shows(x, y, z, r) { const P = this.planes; for (let i = 0; i < 24; i += 4) if (P[i] * x + P[i + 1] * y + P[i + 2] * z + P[i + 3] < -r) return false; return true; }
   update(camera) {
-    List.wide = this.engine.quality.lod > 1.5; this._look(camera); this.horizon.update(camera, this.engine.ground); const e = camera.matrixWorld.elements, cx = e[12], cy = e[13], cz = e[14], q = this.engine.quality.lod; let inst = 0, tris = 0;
+    const { lod, trees } = this.engine.quality; List.wide = Math.max(lod, trees) > 1.5; this._look(camera); this.horizon.update(camera, this.engine.ground); const e = camera.matrixWorld.elements, cx = e[12], cy = e[13], cz = e[14]; let inst = 0, tris = 0;
     for (const sp of this.species) {
       if (sp.grove && (sp.hold || !this.engine.quality.grove)) { if (!sp.idle) { sp.idle = true; for (const L of sp.lists) { L.begin(); L.end(); } for (const s of sp.shadows || []) for (const L of s.lists) { L.begin(); L.end(); } } continue; } sp.idle = false;
-      const k = sp.lodScale ? q : 1, V = sp.levels, data = sp.data, K = sp.K; for (const l of V) { const B = l.base, last = l === V[V.length - 1], e = Math.min(k, 1.5); l.range.copy(B); if (B.x >= 0) { l.range.x = reach(B.x, k); l.range.y = reach(B.y, k); } l.range.z = Math.max(l.range.y, last ? B.z * e : reach(B.z, k)); l.range.w = Math.max(l.range.z + 1, last ? B.w * e : reach(B.w, k)); } /* the draw distance itself grows less than the detail */ for (const L of sp.lists) L.begin();
+      const k = !sp.lodScale ? 1 : sp.crown ? trees : lod, V = sp.levels, data = sp.data, K = sp.K; for (const l of V) { const B = l.base, last = l === V[V.length - 1], e = Math.min(k, 1.5); l.range.copy(B); if (B.x >= 0) { l.range.x = reach(B.x, k); l.range.y = reach(B.y, k); } l.range.z = Math.max(l.range.y, last ? B.z * e : reach(B.z, k)); l.range.w = Math.max(l.range.z + 1, last ? B.w * e : reach(B.w, k)); } /* the draw distance itself grows less than the detail */ for (const L of sp.lists) L.begin();
       const share = sp.grove ? this.engine.quality.grove : 1, half = sp.height / 2, ball = Math.hypot(sp.radius, half); // a level can ask for a part of the extra undergrowth only
       const maxD = V[V.length - 1].range.w, lim = (maxD + REACH) ** 2;
       for (const g of this._around(sp, 0, cx, cz, maxD + REACH)) {

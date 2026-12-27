@@ -30,7 +30,7 @@ function bamboo(o) {
 
 export function buildConifers(engine) {
   const R = engine.renderer, bark = bakeBark(R), epi = bakeEpiphytes(R), { twigs, boughs } = bakeSprays(R);
-  const twig = foliageMaterial({ name: 'conifer-twig', textures: twigs, size: TWIG.size, dead: DEAD.twigs, deadTint: 'vec3(1.18,.84,.58)' }), bough = foliageMaterial({ name: 'conifer-bough', textures: boughs, size: BOUGH.size, dead: DEAD.boughs, deadTint: 'vec3(.62,.52,.44)' });
+  const twig = foliageMaterial({ name: 'conifer-twig', textures: twigs, size: TWIG.size, dead: DEAD.twigs, deadTint: [1.18, 0.84, 0.58] }), bough = foliageMaterial({ name: 'conifer-bough', textures: boughs, size: BOUGH.size, dead: DEAD.boughs, deadTint: [0.62, 0.52, 0.44] });
   const barks = [barkMaterial({ bark, epi, near: true }), barkMaterial({ bark, epi, near: false })], culm = culmMaterial();
   const plants = { cedar: CEDARS.map(conifer), cedarYoung: YOUNG.map(conifer), bamboo: CLUMPS.map(bamboo) }, all = Object.values(plants).flat();
   const far = bakeImpostors(R, all.map(p => ({ wood: p.meshes[p.kind === 'culm' ? 1 : 2].wood, leaves: p.meshes[1].boughs, kind: p.kind, radius: p.radius, height: p.height })), { bark, boughs, culmGLSL: CULM_GLSL });
