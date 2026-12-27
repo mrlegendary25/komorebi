@@ -18,7 +18,8 @@
  * s: { rpm, throttle 0..1, boost 0..1 (turbo), gear (-1 R, 0 N, 1..), speed m/s, impact m/s (velocity change of this frame), impactKind 'solid' | 'ground',
  *      wheels: [{ slipping 0..1, slideSpeed m/s, surface, load, contact }] in the order FL FR RL RR,
  *      cameraMode 'chase' | 'cockpit' | 'cinematic', forest 0..1, rain 0..1, wind 0..1, paused,
- *      condition 'overcast' | 'golden' | 'mist' | 'rain' | 'moon' (which animals are awake), water 0..1 (closeness of the creek), waterPan -1..1 }
+ *      condition 'overcast' | 'golden' | 'mist' | 'rain' | 'moon' (which animals are awake), water 0..1 (closeness of the creek), waterPan -1..1,
+ *      tunnel 0..1 (how deep the car is inside the tunnel), tunnelSide -1..1 (1 at its left wall) }
  * Surfaces: asphalt wood dirt gravel litter grass mud water rock. The first rpm after silence starts the engine with the starter motor if the car stands still.
  * Gear changes, afterfire, landing thumps and crashes come from the state by themselves. oneShot('shift') only adds the paddle and gearbox click.
  */
@@ -27,7 +28,7 @@ import { VOICES } from './voices.js';
 
 // 35 ms of buffer: too short to notice, long enough to survive a busy frame.
 const RATE = 48000, curve = v => Math.pow(Math.min(1, Math.max(0, +v || 0)), 1.2);
-const NUMBERS = ['rpm', 'throttle', 'boost', 'gear', 'speed', 'forest', 'rain', 'wind', 'water', 'waterPan'];
+const NUMBERS = ['rpm', 'throttle', 'boost', 'gear', 'speed', 'forest', 'rain', 'wind', 'water', 'waterPan', 'tunnel', 'tunnelSide'];
 
 export function createAudio() {
   const Context = globalThis.AudioContext || globalThis.webkitAudioContext;

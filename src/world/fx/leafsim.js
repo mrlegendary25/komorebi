@@ -66,7 +66,7 @@ void main(){
     // Falls, lies for a while, fades and starts again somewhere below a crown.
     if(rest>=0.){ timer-=uDt; want=timer>0.||distance(p,uCam)<7.&&seen>.5?1.:0.;
       if(seen<.02&&timer<=0.){ want=0.; vec2 at=uCenter.xz+(r1.xy*2.-1.)*R; float g=ground(at); vec3 vc=vec3((at-uVisRect.xy)/uVisRect.zw,sqrt(1.5/uVisH)); float open=saturate(textureLod(uVisTex,vc,0.).a*2.);
-        bool go=uCenter.w>.5||hash12(key+uNow)<uDt*.30*uFall*(1.15-open);
+        bool go=uCenter.w>.5||hash12(key+uNow)<uDt*.30*uFall*(1.15-open)&&indoors(vec3(at.x,g,at.y))<=0.;
         if(go){ p=vec3(at.x,g+mix(uCenter.w>.5?.3:4.5,13.,r1.z),at.y); vel=vec3(0.,-.6,0.); rest=-1.; seen=0.; want=1.; q=normalize(hash32(key+uNow).xyzx-vec4(.5,.5,.5,.2)); spin=(hash32(key-uNow)-.5)*9.; timer=2.+7.*r1.x; }
         else timer=0.; } }
   } else want=step(hash12(key+floor(p.xz*.5)),map.r*sqrt(map.r)*1.25)*step(map.g,.4);

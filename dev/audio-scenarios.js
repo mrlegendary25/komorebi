@@ -29,6 +29,8 @@ export const SCENARIOS = {
   menu: { seconds: 60, state: () => ({ ...base, rpm: 0, paused: true }), events: [[0.1, { type: 'play', mood: 'menu' }]] },
   roam: { seconds: 40, state: () => ({ ...base, rpm: 0 }), events: [[0.1, { type: 'play', mood: 'roam' }]] },
   shots: { seconds: 34, state: () => ({ ...base, rpm: 0, paused: true }), events: ['uiMove', 'uiMove', 'uiSelect', 'uiBack', 'countdown', 'countdown', 'go', 'checkpoint', 'finish', 'medal', 'lantern', 'shutter', 'shift', 'gravelHit', 'impact'].map((name, i) => [0.5 + i * 2.2, { type: 'shot', name }]) },
+  // Flat out through the tunnel: 6 s of forest, 7 s of concrete, out again. rpm and speed come from the car (see dev/audio.js).
+  tunnel: { seconds: 18, state: t => ({ ...base, rpm: 8000, throttle: t < 14.5 ? 1 : 0, gear: 7, speed: 95, wheels: wheels('asphalt'), boost: 1, tunnel: ramp(t, [[0, 0], [6, 0], [6.4, 1], [12.6, 1], [13, 0], [18, 0]]), tunnelSide: 0.48 }) },
   drive: { seconds: 32, state: t => lap(t), events: [[0.1, { type: 'play', mood: 'roam' }], [0.4, { type: 'shot', name: 'countdown' }], [1.4, { type: 'shot', name: 'countdown' }], [3.0, { type: 'shot', name: 'go' }], [12.4, { type: 'shot', name: 'checkpoint' }], [28.6, { type: 'shot', name: 'finish' }]] },
 };
 

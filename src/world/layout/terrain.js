@@ -189,6 +189,8 @@ function gradeLanes(h, roads) {
     const ditch = diff > 0.25 ? -0.14 * Math.exp(-(((out - 1.4) / 0.85) ** 2)) * smoothstep(0.25, 1.2, diff) : 0;
     h[c] = y - 0.035 * Math.min(out, 1.5) * (1 - smoothstep(2, 8, out)) + soft + ditch;
   }
+  // Tiles end before the last row of the grid. The lane that crosses it is level there, so the row repeats the one before.
+  for (let i = N - NF; i < N; i++) if (edge[i - NF] < BAND - 2) { h[i] = h[i - NF]; edge[i] = edge[i - NF]; owner[i] = owner[i - NF]; }
   softenBanks(h, edge);
   return { edge, owner };
 }

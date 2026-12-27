@@ -3,6 +3,7 @@ import { BAKE_GLSL } from '../../core/bake.js';
 import { createMaterial } from '../../core/material.js';
 import { FALL_GLSL } from '../../assets/trees/broadleaf/autumn.js';
 import { TRACK_GLSL } from '../fx/tracks.js';
+import { HALF, NODES, STRAIGHT, TUNNEL } from '../layout/design.js';
 import { WAY } from '../layout/mapleway.js';
 import { NODE } from './mesh.js';
 import { GROUND, LAYER_DEPTH, TILE } from './tiles.js';
@@ -90,11 +91,18 @@ void surface(inout Surface s){ // the car only mirrors broad colour
   Site a=siteAt(vWP.xz); ivec3 id; vec3 v; float rest; top3(a.wa,a.wb,a.wc,id,v,rest); vec2 p=vWP.xz/${TILE.toFixed(2)};
   vec3 c=textureLod(uGC,vec3(p,id.x),5.).rgb*v.x+textureLod(uGC,vec3(p,id.y),5.).rgb*v.y*.6; s.albedo=c/(v.x+v.y*.6)*(.8+.4*a.m1.r)*(1.-.4*saturate(a.core-a.wc.y)); s.roughness=.9; }
 #else
+// The lines on the Thunder Straight: white along both edges, broken white in the middle, unbroken yellow where the tunnel forbids to overtake. x white, y yellow
+const vec4 PAVED=vec4(${[STRAIGHT.x, HALF + 4, STRAIGHT.turn.z - STRAIGHT.turn.r - 24, STRAIGHT.width / 2].map(v => v.toFixed(1)).join(',')}); // middle of the road, first and last metre with lines, half the width
+vec2 roadLines(vec2 P){
+  if(P.y>PAVED.z) return vec2(0.); vec2 f=max(fwidth(P),vec2(.004)); float x=abs(P.x-PAVED.x), half_=mix(${(NODES.exit.width / 2).toFixed(1)},PAVED.w,smoothstep(${HALF}.,${STRAIGHT.from}.,P.y)), begin=smoothstep(PAVED.y,PAVED.y+1.,P.y);
+  float edge=saturate((.08-abs(x-half_+.42))/f.x+.5), mid=saturate((.08-x)/f.x+.5), gap=saturate((2.5-abs(mod(P.y,10.)-5.))/f.y+.5); // thin lines keep their share of a pixel, so they fade far away and do not flicker
+  float fine=min(1.,.16/f.x); edge*=fine; mid*=fine; float solid=step(${(TUNNEL.from - 60).toFixed(1)},P.y)*step(P.y,${(TUNNEL.to + 60).toFixed(1)});
+  return vec2(max(edge,mid*gap*(1.-solid)),mid*solid)*begin; }
 // Rings die before they reach the border of their cell.
 float ripples(vec2 p,float t){ float h=0.; for(int k=0;k<2;k++){ vec2 q=p*(1.7+float(k)*.9)+float(k)*7.3, i=floor(q); vec2 f=fract(q)-.5; float r=hash12(i+float(k)*19.); float ph=fract(t*(.9+.5*r)+r*7.); vec2 c=(hash22(i+floor(t*(.9+.5*r)+r*7.))-.5)*.5; float d=length(f-c)-ph*.19; h+=sin(d*52.)*exp(-sq(d*15.))*(1.-ph)*.7; } return h; }
 bool leafy_(int i){ return i>=1&&i<=3; } bool tufted(int i){ return i==${L.moss}||i==${L.grass}; }
 void surface(inout Surface s){
-  vec2 P=vWP.xz; vec3 px=dFdx(vWP)/${(TILE / 0.7).toFixed(4)}, py=dFdy(vWP)/${(TILE / 0.7).toFixed(4)}, N=normalize(vN), V=uCam-vWP; float dist=length(V), size=float(textureSize(uGC,0).x); V/=dist; Site a=siteAt(P);
+  vec2 P=vWP.xz; vec3 px=dFdx(vWP)/${(TILE / 0.7).toFixed(4)}, py=dFdy(vWP)/${(TILE / 0.7).toFixed(4)}, N=normalize(vN), V=uCam-vWP; float dist=length(V), size=float(textureSize(uGC,0).x); V/=dist; Site a=siteAt(P); float rainy=uWet*(1.-indoors(vWP));
   // Steep banks: leaves slide off, soil and stones show, and the tile is laid on from the side so it does not stretch.
   float steep=smoothstep(.90,.70,N.y+(a.m3.r-.5)*.18); a.wa.yzw*=1.-steep*vec3(.75,.35,.55); a.wb.w*=1.-steep*.5; a.wb.x+=steep*.35; a.wc.x+=steep*(.25+.5*a.m2.g);
   ivec3 id; vec3 v; float rest; top3(a.wa,a.wb,a.wc,id,v,rest); v.z*=smoothstep(20.,9.,dist); // far away two layers are enough, nobody can tell them apart
@@ -103,7 +111,7 @@ void surface(inout Surface s){
   float broad=(.74+.52*a.m1.r)*(1.+((a.m3.g-.5)*.55+(a.m4.a-.5)*.35)*(.35+.65*vis)), bare=max(way,max(a.rim*.8,steep*.65)*(1.-tarmac)), track=smoothstep(.10,.60,a.rut)*way, fallen=a.fall.x, fallHue=a.fall.y+(a.m3.g-.5)*.16+.07;
   broad*=1.-smoothstep(-.9,-.1,a.edge)*smoothstep(1.4,.1,a.edge)*.16; // the border of the lane stays dark and damp
   if(dist>14.) broad*=1.-.50*smoothstep(14.,42.,dist)*(1.-saturate(max(a.core,a.rim)))*(1.-.85*saturate(skyVisSH(vWP,.3).w*2.2-.25));
-  float soak=saturate(uWet*(.55+.75*a.wet+.2*a.core)+a.wet*.35-.08), flat_=smoothstep(.955,.99,N.y), pool=uWet*1.05+a.wet*.42*uWet+a.rut*.5*uWet+((a.m3.r-.5)+(a.m2.g-.5)*.7)*.62-1.21-saturate(a.wb.w)*.16; // soaked ground turns dark and smooth, hollows fill up with rain
+  float soak=saturate(rainy*(.55+.75*a.wet+.2*a.core)+a.wet*.35-.08), flat_=smoothstep(.955,.99,N.y), pool=rainy*1.05+a.wet*.42*rainy+a.rut*.5*rainy+((a.m3.r-.5)+(a.m2.g-.5)*.7)*.62-1.21-saturate(a.wb.w)*.16; // soaked ground turns dark and smooth, hollows fill up with rain
   int side; Pick k=project(N,px,py,size,(a.m4.rg-.5)*.22+(a.m3.gr-.5)*.25,float(id.x),(a.m4.r-.5)*.08,side); vec3 Tu,Tv; axes(side,N,Tu,Tv);
   float sharp=mix(.65,1.,smoothstep(2.,6.,dist))*exp2(gMip); vec2 gx=spin(k.cs,vec2(dot(px,Tu),dot(px,Tv)))*sharp, gy=spin(k.cs,vec2(dot(py,Tu),dot(py,Tv)))*sharp, uv=k.uv; float ga=dot(gx,gx), gb=dot(gy,gy);
   if(a.core>.05&&dist<46.){ // the ruts are not in the mesh, light and shade show them
@@ -144,18 +152,19 @@ void surface(inout Surface s){
     alb=mix(alb,fallColour(h)*min(luma(alb)*6.,1.15),fallen*leafy*smoothstep(.10,.42,one+(patchy-.5)*.4)*.86); }
   // The lane: wheels polish the tracks and grind the leaves.
   alb*=mix(vec3(1.),vec3(.64,.575,.495),bare*(1.-leafy)); alb*=1.-track*mix(.36,.44,leafy); ao=mix(ao,1.,a.rut*.35); // damp brown earth, darker where it is rolled hard
+  if(tarmac>.4&&P.y>PAVED.y){ vec2 l=roadLines(P); float worn=.62+.38*smoothstep(.22,.60,hgt*.5+a.m3.g*.5); vec3 paint=mix(vec3(.60,.58,.53),vec3(.60,.36,.055),l.y)*(.72+.4*hgt); float on=max(l.x,l.y)*worn*tarmac*(1.-leafy); alb=mix(alb,paint,on); gloss=mix(gloss,.75,on*.6); }
   // Tyre tracks: high grains stay dry, so the print breaks up at its edge.
   float print=smoothstep(.10,.72,a.press+(.5-hgt)*.55*step(.02,a.press)), skid=smoothstep(.08,.75,a.skid+(.5-hgt)*.5*step(.02,a.skid));
   alb*=1.-print*mix(.16,.30,leafy); alb=mix(alb,alb*vec3(.66,.62,.58),skid*.8); alb*=1.+berm*.20; ao=mix(ao,mix(ao,1.,.5),print)*(1.-berm*.15);
 
   // Water: a dark wet margin, then the mirror.
-  float wetness=pool-(hgt-.5)*.08*(1.-smoothstep(6.,12.,dist))-leafy*.34, pud=smoothstep(.04,.12,wetness)*flat_*(1.-a.water); soak=max(soak,smoothstep(-.18,.02,wetness)*flat_*uWet);
+  float wetness=pool-(hgt-.5)*.08*(1.-smoothstep(6.,12.,dist))-leafy*.34, pud=smoothstep(.04,.12,wetness)*flat_*(1.-a.water); soak=max(soak,smoothstep(-.18,.02,wetness)*flat_*rainy);
   alb*=mix(1.,.46,soak*(1.-.12*leafy)); alb=max(mix(vec3(luma(alb)),alb,1.+.40*soak),0.); float rough=mix(.97,.42,gloss); rough=mix(rough,mix(.34,.36,leafy),soak*.85*smoothstep(.05,.9,soak));
   vec2 nn=(det.xy*2.-1.)*mix(1.15,.75,vis)*(1.-a.rut*.45)*(1.-a.press*.4), g=vec2(k.cs.x*nn.x+k.cs.y*nn.y,k.cs.x*nn.y-k.cs.y*nn.x); // turned back from the tile to the world
   vec3 wn=normalize(N*sqrt(max(1.-dot(g,g),.06))+normalize(Tu-N*dot(Tu,N))*g.x+normalize(Tv-N*dot(Tv,N))*g.y);
   if(pud>0.){
     alb=mix(alb,alb*vec3(.38,.34,.28),pud); ao=mix(ao,1.,pud); vec3 wnW=N;
-    if(uWet>.55&&dist<14.){ float e=.012; float r0=ripples(P,uTime); wnW=normalize(N+vec3(r0-ripples(P+vec2(e,0.),uTime),0.,r0-ripples(P+vec2(0.,e),uTime))*.08*smoothstep(.55,1.,uWet)*(1.-dist/14.)); }
+    if(rainy>.55&&dist<14.){ float e=.012; float r0=ripples(P,uTime); wnW=normalize(N+vec3(r0-ripples(P+vec2(e,0.),uTime),0.,r0-ripples(P+vec2(0.,e),uTime))*.08*smoothstep(.55,1.,rainy)*(1.-dist/14.)); }
     wn=normalize(mix(wn,wnW,pud)); rough=mix(rough,.05,pud);
     // The core blurs ground reflections on purpose, a puddle needs a clear one: probe lookup corrected for its position.
     vec3 r=reflect(-V,wn); r.y=abs(r.y)+.02; vec3 o=vWP-uProbePos; float bq=dot(o,r), rad=16.; vec3 hit=length(o)<rad?o+r*(-bq+sqrt(max(bq*bq-dot(o,o)+rad*rad,0.))):r;

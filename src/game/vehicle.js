@@ -166,7 +166,8 @@ export function createVehicle({ spec, world, tune = TUNE }) {
     const damper = Math.abs(s) < knee ? c * s : c * (Math.sign(s) * knee + (s - Math.sign(s) * knee) * sus.damperFast);
     const into = clamp((w.travel - (sus.bumpTravel - sus.stopLength)) / sus.stopLength, 0, 1.6);
     const stop = sus.stopStiffness * sus.stopLength * into * into * 0.5;
-    let strut = w.staticLoad + spring * w.travel + damper + sus.antiRoll[a] * (w.travel - other.travel) + stop;
+    const held = sus.level * 0.25 * tune.body.airDensity * tune.body.downforceArea * m.forward * m.forward * (w.front ? tune.body.downforceFront : 1 - tune.body.downforceFront);
+    let strut = w.staticLoad + held + spring * w.travel + damper + sus.antiRoll[a] * (w.travel - other.travel) + stop;
     // Suspension links carry a part of the load transfer directly (last step's tyre forces).
     const geometry = -w.side * sus.antiRollGeometry * w.forceLat * cgY / Math.abs(w.x) + (w.front ? -1 : 1) * sus.antiPitchGeometry * w.forceLong * cgY / spec.wheelbase;
     strut = Math.max(0, strut + geometry);

@@ -17,6 +17,7 @@ export const NODES = {
   south: { x: 4, z: 306, dx: 0, dz: 1, y: 9.6, grade: -0.02, width: 6.2, shared: 30 },
   west: { x: -262, z: -44, dx: -1, dz: 0, y: 11, grade: -0.012, width: 6.2, shared: 36 },
   east: { x: 262, z: -82, dx: 1, dz: 0, y: 29, grade: 0.04, width: 6.2, shared: 42 },
+  exit: { x: 32, z: 512, dx: 0, dz: 1, y: 8.4, grade: 0, width: 10, shared: 10 }, // on the border of the map, the Thunder Straight goes on from here
 };
 
 // Way points: [x, z, corner radius, height or null, lane width or null]. The corners become arcs with eased entries.
@@ -57,7 +58,16 @@ export const ROADS = [
       [-312, -250, 34, 43, 6.0], [-222, -264, 22, 36.6, 7.0], [-222, -224, 22, 34, 7.0], [-284, -208, 60, 28.6, 5.8],
       [-342, -164, 34, 21.6, 6.0], [-312, -44, 44, 11.4, 5.8],
     ] },
+  // Straight on where Creek Lane and Shrine Lane part, then a double bend: nobody may look down the whole straight from the forest.
+  { id: 'donnerweg', name: 'Thunder Road', from: ['south', 1], to: ['exit', 1], width: 6.4,
+    points: [[4, 372, 78, 8.6, 6.6], [57, 440, 46, 8.6, 8], [32, 484, 70, 8.4, 9.4]] },
 ];
+
+// The Thunder Straight leaves the map in the south and runs on for kilometres, dead level. Everything about it follows from these numbers, see layout/straight.js.
+// x: middle of the road, y: its height, width: three times a lane. from: full width reached, to: end of the straight. turn: ring to come back on, z of its middle, radius and width.
+export const STRAIGHT = { x: NODES.exit.x, y: NODES.exit.y, width: 18, from: 590, to: 5290, turn: { z: 5362, r: 45, width: 15 } };
+// The tunnel in the middle. half: from the middle to the wall, rail: to the concrete barrier in front of it, wall: straight part of the wall, top: height of the vault, hill: earth above the road at the portals and in the middle.
+export const TUNNEL = { from: 2590, to: 3290, half: 10.6, rail: 9.35, wall: 3.6, top: 8.2, hill: [11.5, 27], lamps: { every: 10, side: 6, height: 7.05 } };
 
 // Short vertical features on top of the smooth profile: gaussian humps, height in m, sigma in m. `fall` is a longer sigma for the far side,
 // so a car that takes off lands on a slope that drops away. The lane is even for `calm` m around them.
@@ -68,9 +78,9 @@ export const CRESTS = [
   { road: 'schreinweg', x: 160, z: 344, h: 0.7, sigma: 9.5 },
 ];
 
-export const ASPHALT = { road: 'kammweg', from: [286, -374], to: [98, -374] };
+export const ASPHALT = [{ road: 'kammweg', from: [286, -374], to: [98, -374] }, { road: 'donnerweg', from: [6, 352], to: [32, 512] }];
 
-// Three closed races. Every leg is a road id, a leading minus means driven against its direction.
+// Three closed races, the fourth one runs down the Thunder Straight and back (layout/straight.js). Every leg is a road id, a leading minus means driven against its direction.
 export const ROUTES = [
   { id: 'waldrunde', name: 'Forest Loop', legs: ['-zedernlane', 'gabelwest', 'ahornweg', 'bachweg'], startAt: [6, 86] },
   { id: 'schreinpfad', name: 'Shrine Trail', legs: ['-zedernlane', 'gabelost', 'hangweg', 'schreinweg'], startAt: [6, 86] },

@@ -37,7 +37,7 @@ vec3 lampsAt(vec3 wp){
 }
 // Below the floor of the car and close to its flanks hardly any sky is left.
 float carShade(vec3 wp){
-  if(uCarOn<.5) return 1.; vec3 q=(uCarInv*vec4(wp,1.)).xyz; vec2 d=abs(q.xz)-vec2(.90,2.15); float o=length(max(d,0.))+min(max(d.x,d.y),0.);
+  if(uCarOn<.5) return 1.; vec3 q=(uCarInv*vec4(wp,1.)).xyz; vec2 d=besideCar(q)+vec2(.09,.18); float o=length(max(d,0.))+min(max(d.x,d.y),0.);
   return 1.-.90*smoothstep(.80,.18,q.y)*smoothstep(.55,-.20,o);
 }
 // Mist between the camera and a point: rgb is added, a is the share of its light that gets through.

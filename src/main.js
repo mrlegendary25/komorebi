@@ -10,6 +10,7 @@ import { buildSet } from './assets/car/models/index.js';
 import { createGame } from './game/game.js';
 import { createQuality, guessLevel } from './game/quality.js';
 import { store } from './game/store.js';
+import { STRAIGHT } from './world/layout/design.js';
 
 const canvas = document.getElementById('view'), root = document.getElementById('ui'), params = new URLSearchParams(location.search);
 let game = null; const early = [];
@@ -29,7 +30,8 @@ async function boot() {
   const set = await buildSet(garage.car), car = createCar(engine, set), ghostCar = createGhost(engine), audio = createAudio(), fx = createFx(engine, world.layout);
   const L = world.layout, found = new Set(store.get('lanterns') || []);
   ui.setMap({ size: L.size, roads: L.roads.map(r => ({ id: r.id, width: 6, closed: false, points: Array.from({ length: Math.ceil(r.n / 4) + 1 }, (_, i) => { const k = Math.min(r.n - 1, i * 4); return [r.x[k], r.z[k]]; }) })),
-    routes: L.routes.map(r => ({ id: r.id, name: r.name, text: ROUTE_TEXT[r.id], length: r.lengthM, closed: true, climb: r.climb, points: Array.from({ length: Math.floor(r.line.x.length / 4) }, (_, i) => [r.line.x[i * 4], r.line.y ? r.line.y[i * 4] : 0, r.line.z[i * 4]]), checkpoints: r.checkpoints, medals: world.medals[r.id].time, driftMedals: world.medals[r.id].drift })),
+    routes: L.routes.map(r => ({ id: r.id, name: r.name, text: ROUTE_TEXT[r.id], length: r.lengthM, closed: !r.open, modes: r.modes, climb: r.climb, points: Array.from({ length: Math.floor(r.line.x.length / 4) }, (_, i) => [r.line.x[i * 4], r.line.y ? r.line.y[i * 4] : 0, r.line.z[i * 4]]), checkpoints: r.checkpoints, medals: world.medals[r.id].time, driftMedals: world.medals[r.id].drift })),
+    far: [world.straight.road].map(r => ({ points: [[r.x[0], r.z[0]], [r.x[0], STRAIGHT.turn.z - STRAIGHT.turn.r], ...Array.from({ length: 33 }, (_, i) => { const a = Math.PI * (1 + i / 16), t = STRAIGHT.turn; return [STRAIGHT.x - Math.sin(a) * t.r, t.z + Math.cos(a) * t.r]; })] })),
     lanterns: L.lanterns.map((l, i) => ({ id: i, x: l.x, z: l.z, found: found.has(i), hint: l.hint })) });
   game = createGame({ engine, world, car, set, garage, ghostCar, audio, ui, fx, canvas, quality }); window.__game = game; window.__engine = engine; window.__world = world; window.__car = car; window.__fx = fx;
   if (losses() > 1) ui.settings.quality = 'auto'; game.applySettings(); if (losses() > 1) { quality.set('low'); quality.top = 1; } game.setConditions(store.get('conditions') || 'sun');
@@ -42,7 +44,7 @@ async function boot() {
   if (params.has('play')) await game.play({ mode: params.get('play') || 'free', route: params.get('route'), conditions: params.get('w') || 'sun' });
   window.__ready = true; setTimeout(() => losses(0), 600000); // ten good minutes forgive old losses
 }
-const ROUTE_TEXT = { waldrunde: 'Fast bends through maples and cedars, then down to the creek and through the ford.', schreinpfad: 'Up to the shrine, through the red gates and back into the valley in tight hairpins.', bergkamm: 'A long climb, an old road on the ridge and a crest that lifts all four wheels.' };
+const ROUTE_TEXT = { waldrunde: 'Fast bends through maples and cedars, then down to the creek and through the ford.', schreinpfad: 'Up to the shrine, through the red gates and back into the valley in tight hairpins.', bergkamm: 'A long climb, an old road on the ridge and a crest that lifts all four wheels.', donner: 'Four thousand seven hundred metres straight ahead, a tunnel in the middle, around the ring at the end and all the way back.' };
 // The graphics card can drop a page when it is overloaded. Then the game starts again by itself, one quality level lower after the second time.
 canvas.addEventListener('webglcontextlost', e => {
   e.preventDefault(); if (window.__lost) return; window.__lost = true; const n = losses() + 1; losses(n);

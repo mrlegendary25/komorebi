@@ -1,18 +1,20 @@
 // Design rules of the world. Runs in node (dev/layout-test.mjs) and in the browser (dev/layout.html?test=1).
 import { ZONES } from '../src/world/layout/design.js';
 import { decodeEdge } from '../src/world/layout.js';
+import { edgeAt, wallsAt } from '../src/world/layout/straight.js';
 
 export function runChecks(L) {
   const out = [], check = (name, ok, value) => out.push({ name, ok: !!ok, value: String(value) });
   const between = (v, a, b) => v >= a && v <= b, pct = v => `${(v * 100).toFixed(1)} %`, o = {}, hit = {};
   const roads = L.roads, total = roads.reduce((a, r) => a + r.length, 0);
+  const loops = L.routes.filter(r => !r.open); // the Thunder Straight lies outside of the map and has its own checks
   const each = fn => { for (const r of roads) for (let i = 0; i < r.n; i++) fn(r, i); };
 
   // ---- lanes ----
   check('network length 4 to 5 km', between(total, 4000, 5000), `${total.toFixed(0)} m`);
   let wMin = 9, wMax = 0, kMax = 0, kAt = '', gMax = 0, gAt = '', sMax = 0, sAt = '';
   each((r, i) => {
-    wMin = Math.min(wMin, r.width[i]); wMax = Math.max(wMax, r.width[i]);
+    if (r.id !== 'donnerweg') { wMin = Math.min(wMin, r.width[i]); wMax = Math.max(wMax, r.width[i]); } // it opens up towards the straight
     const k = Math.abs(r.curvature[i]); if (k > kMax) { kMax = k; kAt = `${r.id} s=${r.s[i].toFixed(0)}`; }
     if (i) {
       const g = Math.abs(r.y[i] - r.y[i - 1]) / r.step; if (g > gMax) { gMax = g; gAt = `${r.id} s=${r.s[i].toFixed(0)}`; }
@@ -32,7 +34,7 @@ export function runChecks(L) {
   check('no step in the surface along the lanes', step < 0.06, `${(step * 100).toFixed(1)} cm per 25 cm at ${stepAt}`);
   // The same on every route, across the nodes, on five tracks over the full width: kinks along and steps across, per half metre.
   let bend = 0, bendAt = '', across = 0, acrossAt = '', wide = 0, wideAt = '';
-  for (const { line: l, name } of L.routes) for (let i = 0; i < l.n; i++) {
+  for (const { line: l, name } of loops) for (let i = 0; i < l.n; i++) {
     const j = (i + 1) % l.n, k = (i + 2) % l.n, at = `${name} ${l.x[i].toFixed(0)},${l.z[i].toFixed(0)}`, dw = Math.abs(l.width[j] - l.width[i]);
     if (dw > wide) { wide = dw; wideAt = at; }
     let last = null;
@@ -77,8 +79,8 @@ export function runChecks(L) {
   check('relief about 70 m', between(relief[1] - relief[0], 62, 90), `${relief[0].toFixed(1)} to ${relief[1].toFixed(1)} m`);
 
   // ---- routes ----
-  check('three routes with the agreed names', L.routes.map(r => r.name).join() === 'Waldrunde,Schreinpfad,Bergkamm', L.routes.map(r => r.name).join());
-  for (const r of L.routes) {
+  check('four routes with the agreed names', L.routes.map(r => r.name).join() === 'Forest Loop,Shrine Trail,High Ridge,Thunder Straight', L.routes.map(r => r.name).join());
+  for (const r of loops) {
     const l = r.line; let kink = 0, gap = 0, solid = 0, hitAt = '';
     for (let i = 0; i < l.n; i++) {
       const j = (i + 1) % l.n; kink = Math.max(kink, Math.acos(Math.min(1, l.tx[i] * l.tx[j] + l.tz[i] * l.tz[j]))); gap = Math.max(gap, Math.hypot(l.x[i] - l.x[j], l.z[i] - l.z[j]));
@@ -103,6 +105,11 @@ export function runChecks(L) {
     }
     check(`${r.name}: sight lines`, hill / (l.n / 2) < 0.08 && leaf / (l.n / 2) < 0.04, `ground hides the lane ahead on ${pct(hill / (l.n / 2))}, bushes on ${pct(leaf / (l.n / 2))}, trunk crossings ${trunk}`);
   }
+  // The straight: long enough for the fastest car, all on asphalt, nothing solid within the car's reach.
+  const T4 = L.routes.find(r => r.open), tl = T4.line; let tight4 = 1e9, solid4 = 0, turn4 = 0;
+  for (let i = 0; i < tl.n; i++) { tight4 = Math.min(tight4, -edgeAt(tl.x[i], tl.z[i])); if (wallsAt(tl.x[i], tl.z[i], 1.1, 0, hit)) solid4++; turn4 = Math.max(turn4, Math.abs(tl.curvature[i])); }
+  check(`${T4.name}: runs on its road`, tight4 > 3 && solid4 === 0 && turn4 < 1 / 28, `${T4.lengthM.toFixed(0)} m, ${tight4.toFixed(1)} m from the edge, ${solid4} contacts, radius ${(1 / turn4).toFixed(0)} m`);
+  check(`${T4.name}: gates in order`, T4.checkpoints.every((c, i, a) => i < 2 || c.s > a[i - 1].s), `${T4.checkpoints.length} gates`);
   // Behind the jump the lane stays straight and clear until the car has settled.
   const K = L.road.kammweg, crest = K.crests[0], land = i => K.s[i] > crest.s - 5 && K.s[i] < crest.s + 75; let turn = 0, room = 9;
   for (let i = 0; i < K.n; i++) if (land(i)) { turn = Math.max(turn, Math.abs(K.curvature[i])); for (const s of [-1, 1]) for (let e = 0; e < room; e += 0.25) { const w = s * (K.width[i] / 2 + e); if (L.collide(K.x[i] + K.tz[i] * w, K.z[i] - K.tx[i] * w, 0.1, hit)) { room = e; break; } } }
@@ -176,12 +183,12 @@ export function runChecks(L) {
 
 /** Flood fill on the 1 m grid from the lanes over everything a car can climb and that is free of colliders. */
 function border(L, slope = 0.7) {
-  const N = 1024, seen = new Uint8Array(N * N), stack = [], n = {}, hit = {}; let reached = 0, area = 0;
+  const N = 1024, seen = new Uint8Array(N * N), stack = [], n = {}, hit = {}, exit = L.road.donnerweg; let reached = 0, area = 0;
   for (const r of L.roads) for (let i = 0; i < r.n; i += 3) stack.push(Math.round(r.z[i] + 512) * N + Math.round(r.x[i] + 512));
   while (stack.length) {
-    const k = stack.pop(); if (seen[k]) continue;
+    const k = stack.pop(); if (k < 0 || k >= N * N || seen[k]) continue;
     const x = k % N - 512, z = Math.floor(k / N) - 512, c = L.collide(x, z, 0.95, hit); seen[k] = 1;
-    if (c?.type === 'border') { reached++; continue; }
+    if (c?.type === 'border') { if (Math.abs(x - exit.x[exit.n - 1]) > 20 || z < 440) reached++; continue; } // the way out to the straight is open on purpose
     if (c) continue;
     const y = L.normalAt(x, z, n).y; if (Math.sqrt(1 - y * y) / y > slope) continue;
     area++; stack.push(k + 1, k - 1, k + N, k - N);

@@ -36,14 +36,16 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+// trace: frames of a real drive from tools/measure-straight.mjs instead of a scenario.
+const driven = trace => trace.map(([rpm, gear, speed, throttle, boost, tunnel, tunnelSide], i) => [i / 60, { type: 'state', s: { ...car, rpm, gear, speed, throttle, boost, tunnel, tunnelSide, wheels: car.wheels.map(w => ({ ...w, surface: 'asphalt' })) } }]);
 // Exact render of the whole browser graph. Returns interleaved 32 bit float samples as base64, plus the time it took.
-window.__render = async (name, { fallback = false, car = 'hayate' } = {}) => {
-  const sc = SCENARIOS[name], rate = 48000, ctx = new OfflineAudioContext(2, Math.round(sc.seconds * rate), rate), g = await buildGraph(ctx, { timeline: [[0, { type: 'car', voice: VOICES[car] }], ...timeline(name)], forceFallback: fallback }), t0 = performance.now(), out = await ctx.startRendering();
+window.__render = async (name, { fallback = false, car = 'hayate', trace = null, mix = null } = {}) => {
+  const sc = trace ? { seconds: trace.length / 60 } : SCENARIOS[name], rate = 48000, ctx = new OfflineAudioContext(2, Math.round(sc.seconds * rate), rate), g = await buildGraph(ctx, { timeline: [[0, { type: 'car', voice: VOICES[car] }], ...(mix ? [[0, { type: 'mix', mix }]] : []), ...(trace ? driven(trace) : timeline(name))], forceFallback: fallback }), t0 = performance.now(), out = await ctx.startRendering();
   const ms = performance.now() - t0, L = out.getChannelData(0), R = out.getChannelData(1), d = new Float32Array(L.length * 2); for (let i = 0; i < L.length; i++) { d[2 * i] = L[i]; d[2 * i + 1] = R[i]; } const u = new Uint8Array(d.buffer); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return { kind: g.kind, ms, seconds: sc.seconds, data: btoa(s) };
 };
 // CPU cost of the sound program in this browser. Tiny slices are timed, the lower quarter was not interrupted by other processes.
 window.__bench = (name = 'drive', seconds = 16) => {
-  const host = new Host(48000), line = timeline(name), ch = Array.from({ length: 6 }, () => new Float32Array(128)), times = []; let at = 0;
+  const host = new Host(48000), line = timeline(name), ch = Array.from({ length: 8 }, () => new Float32Array(128)), times = []; let at = 0;
   for (let i = 0; i < seconds * 375; ) { const t0 = performance.now(); for (let k = 0; k < 16; k++, i++) { while (at < line.length && line[at][0] <= i / 375) host.message(line[at++][1]); host.process(ch, 128); } times.push((performance.now() - t0) / (16 / 375 * 10)); }
   times.sort((a, b) => a - b); return [0.1, 0.25, 0.5, 0.9].map(q => +times[times.length * q | 0].toFixed(2));
 };

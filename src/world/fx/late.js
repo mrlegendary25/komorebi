@@ -42,7 +42,7 @@ export class LateLayer {
   /** Before the frame. dt = 0 keeps the last camera speed. */
   update(camera, position, dt) {
     const E = this.engine, u = this.uniforms, p = camera.projectionMatrix.elements, speed = u.uCamVel.value;
-    if (dt > 0) { this.last ??= position.clone(); speed.copy(position).sub(this.last).divideScalar(dt); if (speed.length() > 120) speed.set(0, 0, 0); this.last.copy(position); }
+    if (dt > 0) { this.last ??= position.clone(); speed.copy(position).sub(this.last).divideScalar(dt); if (speed.length() > 200) speed.set(0, 0, 0); this.last.copy(position); }
     u.uPixel.value = 2 * Math.tan(camera.fov * Math.PI / 360) / E.H; u.uLateZ.value.set(p[10], p[14]);
     u.uLate.value.z = Math.max(0.5, E.post.settings.motionBlur * 1.15) / 60;
   }

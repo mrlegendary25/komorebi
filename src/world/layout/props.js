@@ -78,6 +78,8 @@ export function buildProps(roads, routes, creek, pads, ground, seed) {
     add('signpost', x + dx * q, z + dz * q, rot, { text });
   }
 
+  { const p = by('donnerweg', 14, 366, 1.2, 'back'); add('signpost', p.x, p.z, p.h + Math.PI, { text: ['Thunder Road', 'Tunnel'] }); }
+
   // Row of red gates: the lane runs through them. The first gate is the tallest.
   const sr = roads.byId.schreinweg, t0 = near(sr, ...TORII.from), t1 = near(sr, ...TORII.to), gates = Math.floor((t1 - t0) * sr.step / TORII.spacing) + 1;
   for (let g = 0; g < gates; g++) {

@@ -11,4 +11,6 @@ export const FACTS = {
   arashi: {hp: 450, kw: 336, nm: 409, kg: 860, to100: 3.4, top: 318, to200: 8.8, stop: 33, grip: 1.08, pace: 0.962},
   raijin: {hp: 1253, kw: 934, nm: 1500, kg: 1450, to100: 2.1, top: 380, to200: 4.7, stop: 29, grip: 1.18, pace: 0.941},
   hotaru: {hp: 1924, kw: 1435, nm: 2900, kg: 2080, to100: 2.2, top: 387, to200: 4.5, stop: 31, grip: 1.13, pace: 0.921},
+  suzaku: {hp: 2101, kw: 1567, nm: 2160, kg: 1580, to100: 2, top: 472, to200: 4.3, stop: 30, grip: 1.14, pace: 0.955},
+  kaguya: {hp: 2449, kw: 1826, nm: 3900, kg: 1690, to100: 2, top: 517, to200: 3.9, stop: 30, grip: 1.14, pace: 0.925},
 };

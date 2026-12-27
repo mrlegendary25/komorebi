@@ -6,14 +6,15 @@ import { wildlifeDsp } from './wildlife.js';
 import { worldDsp } from './world.js';
 import { musicDsp } from './music.js';
 import { signalsDsp } from './signals.js';
+import { tunnelDsp } from './tunnel.js';
 import { hostDsp } from './host.js';
 import { masterDsp } from './master.js';
 
-const build = (common, engine, instruments, wildlife, world, music, signals, host, master) => {
+const build = (common, engine, instruments, wildlife, world, music, signals, tunnel, host, master) => {
   const lib = common(), inst = instruments(lib);
-  return { Host: host(lib, engine(lib), world(lib, inst, wildlife(lib)), music(lib, inst), signals(lib, inst)), Master: master(lib) };
+  return { Host: host(lib, engine(lib), world(lib, inst, wildlife(lib)), music(lib, inst), signals(lib, inst), tunnel(lib)), Master: master(lib) };
 };
-const PARTS = [commonDsp, engineDsp, instrumentsDsp, wildlifeDsp, worldDsp, musicDsp, signalsDsp, hostDsp, masterDsp];
+const PARTS = [commonDsp, engineDsp, instrumentsDsp, wildlifeDsp, worldDsp, musicDsp, signalsDsp, tunnelDsp, hostDsp, masterDsp];
 
 export const { Host, Master } = build(...PARTS);
 /** Expression that evaluates to { Host, Master } in any JavaScript realm. */

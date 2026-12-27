@@ -15,7 +15,7 @@ export function engineDsp(lib) {
   //   fire: crank angle of every cylinder | bank: exhaust side 0, 1 | group: collector 0..3, two per bank (0, 1 left, 2, 3 right) | strength: how well it breathes
   //   primary, secondary, main, chamber, tail, runner, duct: pipe lengths in metres, primary and secondary at least 0.48
   //   open: 0 silencer .. 1 none | flap: how far the exhaust flap may open | choke: 1 free .. 0.3 a turbine in the way | steep: brassy edge at full load | pulse: size of a cylinder
-  //   intake, mech, gears, pops: gains of these layers | turbo, flutter, blower (tones per turn), fan, motor: extra voices | electric: no combustion at all | gain: dB
+  //   intake, mech, gears, pops: gains of these layers | turbo, flutter, blower (tones per turn), fan, motor: extra voices | electric: no combustion at all, jet: with a gas turbine that makes the current | gain: dB | roar: dB on top inside the tunnel
   const V12 = {
     redline: 8500, fire: Array.from({ length: 12 }, (_, k) => k * 60 + (k & 1 ? 2 : 0)), // the banks fire 62 / 58 degrees apart
     bank: Array.from({ length: 12 }, (_, k) => k & 1), group: Array.from({ length: 12 }, (_, k) => (k & 1) * 2 + ((k >> 1) & 1)),
@@ -23,7 +23,7 @@ export function engineDsp(lib) {
     strength: [1.06, 1.04, 0.96, 0.93, 1.03, 1.08, 0.95, 0.925, 1.04, 1.075, 0.94, 0.91], // one collector per bank breathes better: order 1.5, the growl below the firing note
     secondary: [0.520, 0.552, 0.530, 0.566], // slightly unequal on purpose: the 1.5 order growl
     main: [2.05, 2.17], chamber: [0.36, 0.41], tail: [0.52, 0.47], runner: [0.300, 0.326], duct: [0.62, 0.70],
-    open: 0, flap: 1, choke: 1, steep: 1, pulse: 1, intake: 1, mech: 1, gears: 1, pops: 1, turbo: 0, flutter: 0, blower: 0, fan: 0, motor: 0, electric: 0, gain: 0,
+    open: 0, flap: 1, choke: 1, steep: 1, pulse: 1, intake: 1, mech: 1, gears: 1, pops: 1, turbo: 0, flutter: 0, blower: 0, fan: 0, motor: 0, electric: 0, jet: 0, gain: 0, roar: 0,
   };
   const A2 = 1.75, AM = 2.6, AT = 2.5;                            // pipe areas relative to one primary
   const PN = 256, PM = PN - 1, LN = 1024, LM = LN - 1, BIG = 1 << 20;
@@ -63,7 +63,7 @@ export function engineDsp(lib) {
       this.popHeat = 0; this.popWait = 0.1; this.cut = 1; this.cutT = 0; this.bark = 0; this.blip = 0; this.limiter = 0; this.ign = -1; this.wasRunning = false; this.gainNow = 0;
       this.view = { ...VIEW.chase }; this.viewNow = { ...VIEW.chase };
       // Scratch buffers of one sub-block.
-      this.dx = f64(SUB); this.sc = f64(SUB); this.kf = lines(12, SUB); this.grp = lines(4, SUB); this.inV = lines(2, SUB);
+      this.dx = f64(SUB); this.sc = f64(SUB); this.kf = lines(16, SUB); this.grp = lines(4, SUB); this.inV = lines(2, SUB);
       this.so = lines(4, SUB); this.mo = lines(2, SUB); this.eo = lines(2, SUB); this.io = lines(2, SUB); this.nz = lines(2, SUB); this.pp = lines(2, SUB); this.me = f64(SUB); this.tmp = f64(SUB); this.tmp2 = f64(SUB); this.mixL = f64(SUB); this.mixR = f64(SUB); this.xt = f64(SUB);
       this.whistle = new Svf(fs, 4000, 6); this.puff = new Svf(fs, 2600, 0.9); this.vane = new Svf(fs, 900, 1.2);
       this.become(V12);
@@ -333,10 +333,21 @@ export function engineDsp(lib) {
           const low = 0.30 * SINE[phase * 2 & SN - 1] + 0.42 * SINE[phase * 4 + fm * 0.35 & SN - 1], low2 = 0.30 * SINE[phase2 * 2 & SN - 1] + 0.42 * SINE[phase2 * 4 + fm2 * 0.35 & SN - 1], sing = 0.26 * SINE[phase * 8 + fm & SN - 1] + 0.13 * SINE[phase * 12 + 900 & SN - 1] + 0.07 * SINE[phase * 21 + fm * 0.5 & SN - 1], sing2 = 0.26 * SINE[phase2 * 8 + fm2 & SN - 1] + 0.13 * SINE[phase2 * 12 + 2100 & SN - 1] + 0.07 * SINE[phase2 * 21 + fm2 * 0.5 & SN - 1];
           a[i] = low * body + sing * top + z * 0.012 * top; b[i] = low2 * body + sing2 * top + z * 0.012 * top;
         }
+        if (this.voice.jet) this.jet(a, b, m, rev);
         this.bank[0].air.lowpass(a, m); this.bank[1].air.lowpass(b, m);
         for (let i = 0; i < m; i++) { g += dg; const x = (a[i] * 0.72 + b[i] * 0.28) * g, y = (b[i] * 0.72 + a[i] * 0.28) * g; L[o + i] += x; R[o + i] += y; SL[o + i] += x * V.send; SR[o + i] += y * V.send; }
       }
       if (phase > BIG * 8) { phase -= BIG * 8; } if (phase2 > BIG * 8) phase2 -= BIG * 8; Object.assign(this, { phase, phase2, rpm1, rpm, slow, seed, whine }); this.gainNow = g1;
+    }
+
+    /** The gas turbine: breath of the intake, roar of the jet, and two wheels of blades that sing. It follows the foot slowly and never falls silent, so there is always something that comes and goes behind the motors. */
+    jet(a, b, n, rev) {
+      const { fs, nz, voice: V } = this, goal = 0.36 + 0.24 * rev + 0.40 * this.thr; this.spool += (goal - this.spool) * pole(goal > this.spool ? 0.45 : 0.9, fs / n); const s = this.spool, air = V.jet * (0.08 + s * s); let { spin } = this;
+      this.rand.fill(nz[0], n); this.rand.fill(nz[1], n);
+      for (let k = 0; k < 2; k++) { const B = this.bank[k], out = k ? b : a, x = nz[k]; B.boom.set(120 + 170 * s, 0.6); B.jet.set(420 + 900 * s, 0.6); B.hiss.set(1500 + 2600 * s, 0.7); B.boom.addBand(x, out, 3.6 * air * s, n); B.jet.addBand(x, out, 1.1 * air * s, n); B.hiss.addBand(x, out, 0.32 * air, n); }
+      const step = (560 + 1450 * s) / fs * SN, fan = 0.16 * air, blade = 0.10 * air, saw = 0.07 * air * s; // the big wheel, the small one that turns faster, and the shaft
+      for (let i = 0; i < n; i++) { spin += step; const y = fan * SINE[spin & SN - 1] + saw * (SINE[spin * 0.25 & SN - 1] + 0.7 * SINE[spin * 0.375 + 900 & SN - 1]); a[i] += y + blade * SINE[spin * 2.31 & SN - 1]; b[i] += y + blade * SINE[spin * 2.31 + 2300 & SN - 1]; }
+      this.spin = spin > BIG * 8 ? spin - BIG * 8 : spin;
     }
 
     // Both banks at the ears: the far bank a little later and darker, plus the bounce from the soft ground.

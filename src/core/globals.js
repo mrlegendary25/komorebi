@@ -28,9 +28,12 @@ export const G = {
   uAO: v(null), uAOStrength: v(1),
   // the car darkens the ground below it (soft box occluder)
   uCarInv: v(new THREE.Matrix4()), uCarOn: v(0), uSight: v(new THREE.Vector4()),
+  uCarBox: v(new THREE.Vector4(0.99, 2.36, -2.3, 1.16)), // half its width, nose, tail, height
   // weather
   uWet: v(0), uWind: v(new THREE.Vector4(0.8, 0.6, 0.5, 0.7)), // dir xz, strength, gust speed
   uFogDensity: v(0.002), uFogHeight: v(40), uFogCol: v(new THREE.Vector3(0.5, 0.55, 0.6)), uFogBase: v(0),
   uHeadPos: v([new THREE.Vector3(), new THREE.Vector3()]), uHeadDir: v(new THREE.Vector3(0, 0, 1)), uHeadCol: v(new THREE.Vector3(0, 0, 0)),
+  // the tunnel: middle x, z of both portals, half its width (0: none in this world) | lamps: metres beside the middle, height, distance to the next one, w: top of the vault | light of a lamp
+  uTunnel: v(new THREE.Vector4()), uLamps: v(new THREE.Vector4(6, 7, 10, 0)), uLampCol: v(new THREE.Vector3()),
   uBrakePos: v(new THREE.Vector3()), uBrakeCol: v(new THREE.Vector3(0, 0, 0)),
 };

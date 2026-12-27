@@ -4,7 +4,7 @@ import { createMaterial } from '../core/material.js';
 import { LAYER } from '../core/layers.js';
 
 const MAX = 48;
-export function createGates(engine, layout) {
+export function createGates(engine, heightAt) {
   const uNext = { value: -1 }, uCount = { value: 0 };
   const inst = new Float32Array(MAX * 8), buf = new THREE.InstancedInterleavedBuffer(inst, 8); buf.setUsage(THREE.DynamicDrawUsage);
   const geo = base => { const g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const k in base.attributes) g.setAttribute(k, base.attributes[k]); g.setAttribute('iA', new THREE.InterleavedBufferAttribute(buf, 4, 0)); g.setAttribute('iB', new THREE.InterleavedBufferAttribute(buf, 4, 4)); g.instanceCount = 0; return g; };
@@ -21,7 +21,8 @@ export function createGates(engine, layout) {
   const api = {
     hide() { for (const m of meshes) { m.geometry.instanceCount = 0; m.visible = false; } },
     show(route) {
-      let n = 0; route.checkpoints.forEach((c, i) => { for (const side of [1, -1]) { if (n >= MAX) return; const off = c.width / 2 + 0.75, x = c.x + Math.cos(c.heading) * off * side, z = c.z - Math.sin(c.heading) * off * side; inst.set([x, layout.heightAt(x, z) - 0.12, z, 1, c.heading + (side > 0 ? 0 : Math.PI), 0, 0, i], n * 8); n++; } });
+      let n = 0; // the forest beside the far gates of the straight has not grown yet, but its shoulders are as high as the road
+      route.checkpoints.forEach((c, i) => { for (const side of [1, -1]) { if (n >= MAX) return; const off = c.width / 2 + 0.75, x = c.x + Math.cos(c.heading) * off * side, z = c.z - Math.sin(c.heading) * off * side; inst.set([x, (route.open ? c.y : heightAt(x, z)) - 0.12, z, 1, c.heading + (side > 0 ? 0 : Math.PI), 0, 0, i], n * 8); n++; } });
       buf.needsUpdate = true; for (const m of meshes) { m.geometry.instanceCount = n; m.visible = true; } api.next(1, false);
     },
     next(i) { uNext.value = i; },

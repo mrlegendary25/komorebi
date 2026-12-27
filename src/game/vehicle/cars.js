@@ -1,6 +1,6 @@
 // Turns the data of a car into its tuning. The Hayate is the car that the numbers in params.js were made for.
 // Everything that follows from size and weight is scaled from it, engine, gears, air and grip come from the car's own `drive`:
-//   { engine: { curve, redline, idle, size (litres), inertia, turbo, electric }, gears: { ratios, final, front, launch, ... }, drag, downforce, balance, grip, rear, traction, aids, soft, travel }
+//   { engine: { curve, redline, idle, size (litres), inertia, turbo, electric }, gears: { ratios, final, front, launch, ... }, drag, downforce, balance, grip, rear, traction, aids, soft, travel, level }
 import { TUNE } from './params.js';
 
 const BASE = { mass: 1460, frontWeight: 0.48, length: 4.66, width: 1.98, radius: 0.356, size: 6.5 }, cache = new Map();
@@ -13,7 +13,7 @@ export function tuneFor(spec) {
   const tune = {
     ...TUNE,
     body: { inertia: [B.inertia[0] * m * L * L, B.inertia[1] * m * L * L, B.inertia[2] * m * W * W], dragArea: d.drag, downforceArea: d.downforce ?? 0.3, downforceFront: d.balance ?? 0.42, airDensity: B.airDensity },
-    suspension: { ...U, unsprungMass: U.unsprungMass * (0.4 + 0.6 * m), tyreStiffness: U.tyreStiffness * (0.45 + 0.55 * m), tyreDamping: U.tyreDamping * (0.45 + 0.55 * m), spring: axle(U.spring, soft), bump: axle(U.bump, Math.sqrt(soft)), rebound: axle(U.rebound, Math.sqrt(soft)), antiRoll: axle(U.antiRoll, soft), stopStiffness: U.stopStiffness * m, bumpTravel: U.bumpTravel * travel, droopTravel: U.droopTravel * travel, stopLength: U.stopLength * travel },
+    suspension: { ...U, unsprungMass: U.unsprungMass * (0.4 + 0.6 * m), tyreStiffness: U.tyreStiffness * (0.45 + 0.55 * m), tyreDamping: U.tyreDamping * (0.45 + 0.55 * m), spring: axle(U.spring, soft), bump: axle(U.bump, Math.sqrt(soft)), rebound: axle(U.rebound, Math.sqrt(soft)), antiRoll: axle(U.antiRoll, soft), stopStiffness: U.stopStiffness * m, bumpTravel: U.bumpTravel * travel, droopTravel: U.droopTravel * travel, stopLength: U.stopLength * travel, level: d.level ?? 0 },
     tyre: { ...T, mu: T.mu * (d.grip ?? 1), muRear: T.muRear * (d.rear ?? 1), wheelInertia: [T.wheelInertia[0] * round(spec.wheelRadiusFront, spec.tyreWidthFront, 0.275), T.wheelInertia[1] * round(spec.wheelRadiusRear, spec.tyreWidthRear, 0.33)] },
     brakes: { ...K, front: K.front * F * spec.wheelRadiusFront / 0.352 * (d.grip ?? 1), rear: K.rear * R * spec.wheelRadiusRear / 0.36 * (d.grip ?? 1), hand: K.hand * m },
     aids: { ...TUNE.aids, tractionStraight: d.traction ?? TUNE.aids.tractionStraight, ...d.aids },

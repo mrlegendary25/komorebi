@@ -45,16 +45,18 @@ export function worldDsp(lib, inst, wild) {
   class WorldCore {
     constructor(fs, seed = 9) {
       this.fs = fs; this.rand = new Rand(seed); this.grains = new Grains(fs, 44, this.rand); this.hits = new Pool(fs, 7, seed + 3); this.wild = new Wildlife(fs, seed + 11);
-      this.s = { speed: 0, forest: 0.7, rain: 0, wind: 0.3, water: 0, waterPan: 0, cockpit: 0, loud: 0 }; this.now = { speed: 0, forest: 0.7, rain: 0, wind: 0.3, water: 0, waterPan: 0, cockpit: 0 };
+      this.s = { speed: 0, forest: 0.7, rain: 0, wind: 0.3, water: 0, waterPan: 0, cockpit: 0, loud: 0, tunnel: 0 }; this.now = { speed: 0, forest: 0.7, rain: 0, wind: 0.3, water: 0, waterPan: 0, cockpit: 0 };
       this.wheels = [0, 1, 2, 3].map(() => ({ vec: Float64Array.from(VEC.dirt), slip: 0, slipNow: 0, contact: 1, ref: 0, load: 0, last: 1, quiet: 0, wet: false }));
       const bank = (...f) => f.map(([a, q]) => new Svf(fs, a, q));
       this.side = [0, 1].map(k => ({ roll: bank([130, 0.8], [600, 0.8], [3000, 0.6]), slide: bank([470, 0.7], [1650, 0.8], [SCRUB, 0.6], [1040 + 45 * k, 16], [2110 + 60 * k, 14]), wind: bank([80, 0.5], [400, 0.5], [1450, 0.5], [4300, 0.6]), air: bank([230, 0.5], [600, 0.7], [3500 + 300 * k, 0.5]), rain: bank([1300, 0.4], [5600, 0.45]), creek: bank([820, 0.55], [2500, 0.6]),
         lump: 0, chat: 0, gust: 0, gustGoal: 0, gustT: 0, buff: 0, body: 1, edge: 1, bodyGoal: 1, edgeGoal: 1, patch: 0, nz: f64(128), nz2: f64(128), a: f64(128), b: f64(128), roll0: 0, slide0: 0, wind0: 0 }));
-      this.debris = 0; this.spray = 0; this.lastHit = 1; this.breeze = 0.5; this.breezeGoal = 0.5; this.breezeT = 0; this.dry = [f64(128), f64(128)]; this.ambGain = 0; this.driveGain = 0;
+      this.debris = 0; this.spray = 0; this.lastHit = 1; this.breeze = 0.5; this.breezeGoal = 0.5; this.breezeT = 0; this.shut = 0; this.dry = [f64(128), f64(128)]; this.ambGain = 0; this.driveGain = 0;
     }
 
     set(s) {
-      const t = this.s; t.speed = Math.min(120, Math.abs(num(s.speed))); t.forest = clamp(num(s.forest, 0.7), 0, 1); t.rain = clamp(num(s.rain), 0, 1); t.wind = clamp(num(s.wind, 0.3), 0, 1); t.water = clamp(num(s.water), 0, 1); t.waterPan = clamp(num(s.waterPan), -1, 1); t.cockpit = s.cameraMode === 'cockpit' ? 1 : 0;
+      const t = this.s; t.speed = Math.min(150, Math.abs(num(s.speed))); t.forest = clamp(num(s.forest, 0.7), 0, 1); t.rain = clamp(num(s.rain), 0, 1); t.wind = clamp(num(s.wind, 0.3), 0, 1); t.water = clamp(num(s.water), 0, 1); t.waterPan = clamp(num(s.waterPan), -1, 1); t.cockpit = s.cameraMode === 'cockpit' ? 1 : 0;
+      // The car pushes the air of the tunnel in front of it: a soft blow on the ears at the portal, a lighter one on the way out.
+      const inside = clamp(num(s.tunnel), 0, 1), punch = clamp((t.speed - 14) / 80, 0, 1); if (punch > 0 && (t.tunnel < 0.08 && inside >= 0.08)) this.portal(0.35 + 0.65 * punch); else if (punch > 0 && t.tunnel >= 0.08 && inside < 0.08) this.portal(0.15 + 0.35 * punch); t.tunnel = inside; t.rain *= 1 - inside;
       t.loud = clamp(smooth(1400, 6000, num(s.rpm)) * (0.35 + 0.65 * num(s.throttle)) + 0.4 * smooth(5, 25, t.speed), 0, 1);
       if (s.condition) this.wild.setMood(s.condition);
       if (s.wheels) for (let i = 0; i < 4; i++) {
@@ -73,6 +75,7 @@ export function worldDsp(lib, inst, wild) {
       const v = this.hits.next(), r = this.rand, m = v.begin(0, a * (0.48 + 0.3 * this.now.cockpit)); v.pulse = Math.round(this.fs * 0.007);
       m.add(r.range(50, 62), 0.20, 0.40, pan * 0.4); m.add(r.range(88, 108), 0.13, 0.22, pan); m.add(r.range(150, 190), 0.08, 0.10, pan); if (this.now.cockpit > 0.5) m.add(r.range(520, 760), 0.05, 0.035, pan); v.noise(0.10, 0.012, 520, pan);
     }
+    portal(a) { const v = this.hits.next(), m = v.begin(0, a * 0.55); v.pulse = Math.round(this.fs * 0.016); m.add(34, 0.30, 0.50, 0); m.add(57, 0.22, 0.34, 0); m.add(96, 0.12, 0.14, 0); v.noise(0.30, 0.10, 420, 0); }
     // Hit against a tree, rock or sign (solid) or the car floor on the ground. a = 0..1
     impact(a, solid = true) {
       this.lastHit = 0; const v = this.hits.next(), r = this.rand, m = v.begin(0, a * 0.72), k = r.range(0.92, 1.1); v.pulse = Math.round(this.fs * (solid ? 0.0022 : 0.005));
@@ -93,7 +96,8 @@ export function worldDsp(lib, inst, wild) {
       const v = now.speed, cock = now.cockpit, fast = Math.min(1.8, Math.pow(v / 20, 1.0)) * smooth(0.15, 2.5, v), [dl, dr] = this.dry; dl.fill(0); dr.fill(0);
       // Slow breeze that everything in the trees follows.
       this.breezeT -= dt; if (this.breezeT < 0) { this.breezeT = r.range(1.2, 4.5); this.breezeGoal = clamp(0.45 + 0.5 * r.gauss(), 0, 1.5); } this.breeze += (this.breezeGoal - this.breeze) * dt * 0.7;
-      const amb0 = this.ambGain, amb1 = ambience * AMBIENCE * (1 - 0.5 * smooth(4, 32, v)) * lerp(1, 0.8, cock), drv0 = this.driveGain, drv1 = drive; this.ambGain = amb1; this.driveGain = drv1;
+      this.shut += (0.985 * s.tunnel - this.shut) * pole(0.14, 1 / dt); // walls keep the forest out
+      const amb0 = this.ambGain, amb1 = ambience * AMBIENCE * (1 - 0.5 * smooth(4, 32, v)) * lerp(1, 0.8, cock) * (1 - this.shut), drv0 = this.driveGain, drv1 = drive; this.ambGain = amb1; this.driveGain = drv1;
 
       for (let b = 0; b < 2; b++) {
         const S = this.side[b], front = this.wheels[b], rear = this.wheels[b + 2], out = b ? dr : dl, { nz, nz2, a, b: tmp } = S, pan = b ? 0.55 : -0.55;
@@ -129,7 +133,7 @@ export function worldDsp(lib, inst, wild) {
           if (v > 5) for (let e = r.expo(), N = mean(11) * path * (1 + 3 * sl); e < N; e += r.expo()) this.floorStone(loud * Math.pow(r.uni(), 1.6) * (0.55 + 0.45 * cock), side());
           // Air around the open cockpit.
           S.gustT -= dt; if (S.gustT < 0) { S.gustT = r.range(0.12, 0.7); S.gustGoal = 1 + 0.28 * r.gauss(); } S.gust += (S.gustGoal - S.gust) * dt * 5;
-          const wg = 0.62 * Math.pow(v / 40, 2.1) * lerp(1, 2.8, cock) * S.gust; if (wg > 1e-3) { let { buff } = S; const kb = TAU * 9 / fs, nb = 1 / Math.sqrt(kb / 6), d = 0.25 + 0.25 * cock; for (let i = 0; i < n; i++) { buff += (nz2[i] - buff) * kb; const q = 1 + d * buff * nb; tmp[i] = nz[i] * (q > 0 ? q : 0); } S.buff = buff; const W = S.wind, hi = Math.min(1.6, 0.6 + v / 60); W[0].addBand(tmp, out, wg * 0.0150 / bandRms(80, 0.5, fs), n); W[1].addBand(tmp, out, wg * 0.0170 / bandRms(400, 0.5, fs), n); W[2].addBand(tmp, out, wg * hi * 0.0105 / bandRms(1450, 0.5, fs), n); W[3].addBand(tmp, out, wg * hi * 0.0042 / bandRms(4300, 0.6, fs), n); }
+          const wg = 0.62 * Math.pow((v < 55 ? v : 55 + (v - 55) * 0.3) / 40, 2.1) * lerp(1, 2.8, cock) * S.gust; if (wg > 1e-3) { let { buff } = S; const kb = TAU * 9 / fs, nb = 1 / Math.sqrt(kb / 6), d = 0.25 + 0.25 * cock; for (let i = 0; i < n; i++) { buff += (nz2[i] - buff) * kb; const q = 1 + d * buff * nb; tmp[i] = nz[i] * (q > 0 ? q : 0); } S.buff = buff; const W = S.wind, hi = Math.min(1.6, 0.6 + v / 60); W[0].addBand(tmp, out, wg * 0.0150 / bandRms(80, 0.5, fs), n); W[1].addBand(tmp, out, wg * 0.0170 / bandRms(400, 0.5, fs), n); W[2].addBand(tmp, out, wg * hi * 0.0105 / bandRms(1450, 0.5, fs), n); W[3].addBand(tmp, out, wg * hi * 0.0042 / bandRms(4300, 0.6, fs), n); }
         }
         // Trees, creek, rain. Left and right get the breeze a moment apart.
         const amb = b ? R : L; tmp.fill(0); const bz = 0.12 + 1.35 * (b ? this.breeze : this.breezeLate ?? this.breeze) * (0.4 + now.wind), wind = Math.pow(now.wind, 1.3), A = S.air;

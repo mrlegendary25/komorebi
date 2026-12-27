@@ -88,3 +88,8 @@ export function wireMesh(bag, mat, outline, at, n, { pitch = 0.014, r = 0.0011, 
 export { Bag, bead, frame, lay, rect, ring };
 /** Path around a corner of the car at height y(t): rays fall from a circle around the axis (x0, z0) onto the skin. Angle 0 looks forward, 90 to the side, 180 back (degrees). */
 export function around(skin, z0, y, a0, a1, n, { x0 = 0, lift = 0, reach = 2.2 } = {}) { const h = typeof y === 'function' ? y : () => y; return range(0, 1, n).map(t => { const a = (a0 + (a1 - a0) * t) * PI / 180, s = sin(a), c = cos(a), d = drop(skin, [x0 + s * reach, h(t), z0 + c * reach], [-s, 0, -c]); return d && { p: add(d.p, d.n, lift), n: d.n }; }).filter(Boolean); }
+/** Lines on the skin for a recess with light in it, as wide on every slope as they are drawn: distance to the closest line minus its half width there. lines: [{ path: [{ p, n }, ...], w: way 0..1 -> half width }] */
+export function grooves(lines) {
+  const L = lines.map(({ path, w }) => { const P = path.map(q => q.p), N = P.length - 1, lo = [0, 1, 2].map(k => min(...P.map(p => p[k])) - 0.05), hi = [0, 1, 2].map(k => max(...P.map(p => p[k])) + 0.05); return { lo, hi, S: P.slice(0, -1).flatMap((p, i) => { const d = sub(P[i + 1], p), a = w(i / N), b = w((i + 1) / N); return max(a, b) > 1.5e-3 ? [[...p, ...d, dot(d, d) || 1e-12, a, b - a]] : []; }) }; });
+  return (x, y, z) => { let best = 0.05; for (const { lo, hi, S } of L) { if (x < lo[0] || x > hi[0] || y < lo[1] || y > hi[1] || z < lo[2] || z > hi[2]) continue; for (const s of S) { const a = x - s[0], b = y - s[1], c = z - s[2], t = max(0, min(1, (a * s[3] + b * s[4] + c * s[5]) / s[6])), d = hypot(a - s[3] * t, b - s[4] * t, c - s[5] * t) - s[7] - s[8] * t; if (d < best) best = d; } } return best; };
+}

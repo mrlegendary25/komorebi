@@ -208,7 +208,7 @@ export function engrave(mesh, f, lines, material, options) {
   }
   for (let t = 0; t < idx.length; t += 3) {
     const c = [0, 1, 2].map(a => (pos[idx[t] * 3 + a] + pos[idx[t + 1] * 3 + a] + pos[idx[t + 2] * 3 + a]) / 3); let to = material;
-    for (const s of lines) { const g = s.g(...c); if (s.kind === 'gap' ? abs(g) < GAP.edge && [0, 1, 2].every(e => { const i = idx[t + e] * 3; return abs(s.g(pos[i], pos[i + 1], pos[i + 2])) < (GAP.wall + 2e-4) * s.width; }) && (!s.mask || s.mask(...c) > 0.5) : g < 0) to = s.floor || 'gap'; } // corners decide: the middle of a long triangle can lie beside a curved line
+    for (const s of lines) { const g = s.g(...c); if (s.kind === 'gap' ? abs(g) < GAP.edge && [0, 1, 2].every(e => { const i = idx[t + e] * 3; return abs(s.g(pos[i], pos[i + 1], pos[i + 2])) < (GAP.wall + 2e-4) * s.width; }) && (!s.mask || s.mask(...c) > 0.5) : g < 0 && [0, 1, 2].every(e => { const i = idx[t + e] * 3; return s.g(pos[i], pos[i + 1], pos[i + 2]) < 2e-3; })) to = s.floor || 'gap'; } // corners decide: the middle of a long triangle can lie beside a curved line
     (groups[to] ??= []).push(idx[t], idx[t + 1], idx[t + 2]);
   }
   const base = normals(mesh, f), covers = {};

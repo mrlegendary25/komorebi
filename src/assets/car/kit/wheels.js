@@ -1,8 +1,8 @@
 // Wheel designs. Wheel space: axle along x, x grows out of the car, origin in the middle of the tyre. A design is drawn for one half of a spoke and repeated around the axle:
 // f(x, r, a) with r = distance from the axle, a = angle from the middle of the closest spoke (always positive). Tyres and brakes are made by fittings/wheel.js.
-import { abs, cos, curve, hypot, max, min, PI, sin, smax, smin, step5 } from './math.js';
+import { abs, cos, curve, hypot, max, min, mix, PI, sin, smax, smin, step5 } from './math.js';
 import { Bag, frame, TAU } from './solids.js';
-import { range } from './shape.js';
+import { cross, range, sub, unit } from './shape.js';
 
 /** Field of one design in wheel coordinates: folds the angle into half a sector of n. */
 const fold = (n, f) => (x, y, z) => { const r = hypot(y, z), s = TAU / n, t = Math.atan2(z, y); return f(x, r, abs(t - Math.round(t / s) * s)); };
@@ -130,6 +130,41 @@ export function aeroWheel(S) {
     return [wedge('rim', g, 10, R, W, f, [['rim', (x, r) => max(face(r) - 0.009 - x, r - R + 0.0005)], ['rimDark', null]]), { name: `${g}.ring`, group: g, mesh: () => {
       const b = new Bag(), F = frame([0, 0, 0], [1, 0, 0]), X = r => face(r * k) + 0.0006; b.lathe('glow', F, [[X(0.101) - 0.002, 0.1030 * k], [X(0.101) + 0.0020, 0.1022 * k], [X(0.099) + 0.0020, 0.0998 * k], [X(0.099) - 0.002, 0.0990 * k]], 72); b.lathe('blackPlastic', F, [[X(0.05) - 0.006, 0.0420 * k], [X(0.05) + 0.004, 0.0410 * k], [X(0.05) + 0.0065, 0.0360 * k], [X(0.05) + 0.0070, 0.0004]], 40); b.mark('glow', 0.0200 * k, (u, v) => ({ p: [X(0.05) + 0.0068, v, -u], n: [1, 0, 0] }), 0.0012);
       for (let i = 0; i < 5; i++) { const t = (i + 0.5) * TAU / 5; b.lathe('steel', frame([X(0.062) - 0.002, 0.0620 * k * cos(t), 0.0620 * k * sin(t)], [1, 0, 0]), [[-0.004, 0.0080], [0.003, 0.0080], [0.005, 0.0065], [0.005, 0.0042, 1], [0.001, 0.0040], [0.001, 0.0003]], 6); } return b.done();
+    } }];
+  });
+}
+
+/** Kaguya: a closed disc with one crescent cut out of it. Every wheel is a moon of its own, and at speed the four turn into rings. */
+export function moonWheel(S) {
+  return both(S, (g, R, W) => {
+    const o = W / 2, k = R / 0.31, wall = barrel(R, W, { lip: 0.006, step: 0.012, drop: 0.022 }), face = r => o - 0.014 - 0.016 * step5(0.30, 0.04, r / k), OUT = 0.252 * k, IN = 0.215 * k, SHIFT = 0.092 * k;
+    const moon = (r, a) => { const y = r * cos(a), z = r * sin(a); return smax(r - OUT, IN - hypot(y + SHIFT, z), 0.006 * k); }; // big circle without a smaller one beside its centre
+    const f = (x, r, a) => {
+      const m = moon(r, a), wave = 0.0011 * cos((r / k - 0.05) / 0.0165 * TAU / 2) ** 2 * step5(0.055, 0.075, r / k) * step5(0.292, 0.275, r / k), lip = 0.0042 * Math.exp(-(((m - 0.007) / 0.0055) ** 2)); // raked rings like in a garden of sand
+      const sheet = smax(smax(smax(x - face(r) - wave - lip, face(r) - 0.012 - x, 0.003), r - R + 0.004, 0.003), -m, 0.003); return smin(sheet, wall(x, r), 0.006);
+    };
+    return [wedge('rim', g, 1, R, W, f, [['rim', (x, r) => max(face(r) - 0.009 - x, r - R + 0.0005)], ['rimDark', null]], { box: [-W / 2 - 0.012, -R - 0.012, -0.012, W / 2 + 0.012, R + 0.012, R + 0.012] }), { name: `${g}.crescent`, group: g, mesh: () => {
+      const b = new Bag(), end = 0.96 * Math.acos((SHIFT * SHIFT + IN * IN - OUT * OUT) / (2 * SHIFT * IN)), path = range(-end, end, 80);
+      b.sweep('glow', path.map(a => ({ p: [face(0.18 * k) - 0.0070, -SHIFT + (IN + 0.0030) * cos(a), (IN + 0.0030) * sin(a)], n: [1, 0, 0] })), [[-0.0022, -0.005], [-0.0020, 0.0014], [0, 0.0024], [0.0020, 0.0014], [0.0022, -0.005]], { open: true });
+      const F = frame([0, 0, 0], [1, 0, 0]), X = r => face(r * k) + 0.0006; b.lathe('chrome', F, [[X(0.05) - 0.006, 0.0400 * k], [X(0.05) + 0.0040, 0.0392 * k], [X(0.05) + 0.0052, 0.0370 * k], [X(0.05) + 0.0040, 0.0345 * k]], 48); b.lathe('blackPlastic', F, [[X(0.05) + 0.0040, 0.0346 * k], [X(0.05) + 0.0052, 0.018 * k], [X(0.05) + 0.0056, 0.0004]], 40); b.mark('glow', 0.0180 * k, (u, v) => ({ p: [X(0.05) + 0.0054, v, -u], n: [1, 0, 0] }), 0.0010);
+      for (let i = -4; i <= 4; i++) { const a = i * 0.215; b.sweep('rimDark', range(0.105, 0.262, 6).map(r => ({ p: [o - 0.052, r * k * cos(a), r * k * sin(a)], n: [0, -sin(a), cos(a)] })), [[-0.016, -0.002], [-0.016, 0.002], [0.016, 0.002], [0.016, -0.002]].reverse(), { side: () => [1, 0, 0] }); } return b.done(); // vanes behind the opening
+    } }];
+  });
+}
+
+/** Suzaku: sixteen feathers, one for every cylinder. Eight bright ones over eight black ones, swept like the wing of a bird that brakes in the air. */
+export function featherWheel(S, { n = 8 } = {}) {
+  return both(S, (g, R, W) => {
+    const o = W / 2, k = R / 0.33, wall = barrel(R, W, { lip: 0.007, step: 0.010, drop: 0.026 }), face = r => o - 0.010 - 0.052 * (1 - step5(0.03, 0.300, r / k)) ** 1.3;
+    const blade = (b, mat, turn, deep, wide) => {
+      const at = (t, s, d = 0) => { const r = mix(0.050, 0.316, t) * k, a = turn + 0.66 * t ** 1.3, w = wide * k * (0.0035 + 0.0315 * max(0, sin(PI * t ** 0.72)) ** 0.95); return [face(r) - deep - 0.0034 * abs(s) + 0.0075 * s * sin(PI * t) + d, r * cos(a) - s * w * sin(a + 0.55 * t), r * sin(a) + s * w * cos(a + 0.55 * t)]; }; // a quill along the middle, one side higher than the other
+      const row = (s, d, side) => range(0, 1, 26).map(t => { const p = at(t, s, d), e = 1e-3, T = sub(at(min(1, t + e), s, d), at(max(0, t - e), s, d)), Q = sub(at(t, min(1, max(-1, s + side * e + e)), d), at(t, min(1, max(-1, s + side * e - e)), d)), n = unit(cross(T, Q)); return { p, n: n[0] < 0 ? n.map(v => -v) : n }; });
+      for (const q of [-1, 1]) b.sheet(mat, [row(q * 0.002, 0, q), row(q * 0.5, 0, q), row(q, 0, -q)]); b.sheet('rimDark', [-1, 0, 1].map(s => row(s, -0.007, 0).map(v => ({ p: v.p, n: [-1, 0, 0] })))); // both flanks, then the back
+      for (const q of [-1, 1]) b.sheet(mat, [0, -0.007].map(d => range(0, 1, 26).map(t => { const p = at(t, q, d), i = at(t, 0, d); return { p, n: unit(sub(p, i)) }; })));
+    };
+    return [wedge('rim', g, 12, R, W, (x, r) => wall(x, r), [['rim', (x, r) => max(R - 0.010 - r, o - 0.030 - x)], ['rimDark', null]], { minCell: 0.002 }), { name: `${g}.feathers`, group: g, mesh: () => {
+      const b = new Bag(); for (let i = 0; i < n; i++) { blade(b, 'rim', i * TAU / n, 0, 1); blade(b, 'blackPlastic', (i + 0.5) * TAU / n, 0.030, 0.92); }
+      const X = face(0.050 * k), F = frame([X, 0, 0], [1, 0, 0]); b.lathe('rimDark', F, [[-0.060, 0.0700 * k], [-0.012, 0.0640 * k], [-0.004, 0.0560 * k], [0.000, 0.0500 * k]], 40); b.lathe('rim', F, [[-0.006, 0.0520 * k], [0.006, 0.0505 * k], [0.013, 0.0440 * k], [0.017, 0.0330 * k], [0.018, 0.0290 * k]], 40); b.lathe('glow', F, [[0.0170, 0.0292 * k], [0.0188, 0.0282 * k], [0.0170, 0.0270 * k]], 40); b.lathe('blackPlastic', F, [[0.0172, 0.0272 * k], [0.0182, 0.0140 * k], [0.0186, 0.0004]], 32); b.mark('rim', 0.0160 * k, (u, v) => ({ p: [X + 0.0184, v, -u], n: [1, 0, 0] }), 0.0012); return b.done();
     } }];
   });
 }

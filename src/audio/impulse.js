@@ -1,4 +1,4 @@
-// Generated impulse responses. The forest answers with thousands of trunks and no walls, the hall is a warm wooden room for the music.
+// Generated impulse responses. The forest answers with thousands of trunks and no walls, the hall is a warm wooden room for the music, the tunnel a tube of bare concrete.
 import { rng } from '../core/rng.js';
 
 function finish(ch, fs, startHz, endHz, highpass) {
@@ -29,4 +29,15 @@ export function hallImpulse(fs, seed = 'hall') {
     for (let k = 0; k < 14; k++) x[(pre + 0.006 + 0.075 * r()) * fs | 0] += (r() < 0.5 ? -1 : 1) * r.range(0.8, 2.2);
   }
   return finish(ch, fs, 7200, 1300, 110);
+}
+
+/** Concrete tube, seven hundred metres long. Hard walls: many dense echoes with a hollow ring between road and vault, and low notes that stay for seconds. */
+export function tunnelImpulse(fs, seed = 'tunnel') {
+  const r = rng(seed), n = Math.round(fs * 4.4), ch = [new Float32Array(n), new Float32Array(n)], W = 21.2, H = 8.2, EAR = 6, FIRST = 0.085;
+  for (let i = -9; i <= 9; i++) for (let j = 0; j <= 12; j++) for (const x of [-3, 2.5]) { // mirror images of the car in walls, road and vault. The first ones are missing, dsp/tunnel.js plays them live
+    const d = Math.hypot(EAR, i * W + x * (i & 1 ? 1 : 0.4), 2 * j * H * 0.5 + (j & 1)), t = (d - EAR) / 343; if (t < FIRST) continue; const k = t * fs * r.range(0.995, 1.005) | 0; if (k >= n - 4) continue;
+    const a = 9 / d * Math.pow(0.95, Math.abs(i) + j), p = Math.min(1, Math.max(0, 0.5 + 0.07 * i + 0.1 * r.range(-1, 1))); ch[0][k] += a * Math.sqrt(p); ch[1][k + 2] += a * Math.sqrt(1 - p);
+  }
+  for (const x of ch) for (let i = FIRST * 0.5 * fs | 0; i < n; i++) { const t = i / fs; x[i] += (r() * 2 - 1) * 0.12 * (1 - Math.exp(-(t - FIRST * 0.5) / 0.05)) * (0.72 * Math.pow(10, -3 * t / 1.7) + 0.28 * Math.pow(10, -3 * t / 4.4)); } // everything the seams, lamps and barriers scatter
+  return finish(ch, fs, 7800, 620, 34);
 }

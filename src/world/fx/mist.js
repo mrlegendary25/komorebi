@@ -21,7 +21,7 @@ void main(){
     float t=near+dt*(float(i)+j); vec3 p=uCam+vRay*t; float h=p.y-groundHeight(p.xz); if(h>TOP||h<-.4) continue;
     vec4 m=textureLod(tMap,(p.xz-uMapRect.xy)/uMapRect.zw,1.); // g = water, a = hollow
     // Large slow shapes decide where a bank lies, whole stretches stay clear. Small ones pull its top and rim apart.
-    float big=vnoise(p.xz*.052+uTime*.006)*.60+vnoise(p.xz*.15-uTime*.011)*.40, bank=smoothstep(.42,.70,big+m.a*.14+m.g*.12)*min(1.,.40+.60*m.a+m.g); if(bank<.01) continue;
+    float big=vnoise(p.xz*.052+uTime*.006)*.60+vnoise(p.xz*.15-uTime*.011)*.40, bank=smoothstep(.42,.70,big+m.a*.14+m.g*.12)*min(1.,.40+.60*m.a+m.g); bank*=1.-min(1.,indoors(p)*4.); if(bank<.01) continue;
     float wisp=vnoise3(vec3(p.x*.45+uTime*.05,h*1.5-uTime*.05,p.z*.45+uTime*.03))*.65+vnoise3(vec3(p.x*1.3-uTime*.07,h*3.,p.z*1.3))*.35, top=mix(.22,.85,bank);
     float dens=bank*smoothstep(.28,.72,wisp+.18*(1.-h/TOP))*exp(-sq(max(h,0.)/top))*smoothstep(REACH,REACH*.55,t)*smoothstep(1.,5.,t), a=1.-exp(-dens*uPower*.42*dt*len); if(a<.0005) continue;
     Air air=airAt(p); float phase=phaseHG(dot(vRay/len,uSunDir),.62)*.8+.016;

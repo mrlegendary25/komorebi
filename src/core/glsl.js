@@ -34,12 +34,18 @@ export const COMMON = BASE + HASHED + REST;
 /** For materials and passes that carry the uniforms of globals.js. */
 export const COMMON_LIVE = BASE + TABLED + REST;
 
+/** Needs uTunnel and uLamps. */
+export const INDOORS = /* glsl */`// How far inside the tunnel a place lies: 0 outside, 1 from thirty metres behind a portal on.
+float indoors(vec3 p){ return uTunnel.w<=0.||abs(p.x-uTunnel.x)>uTunnel.w||p.y>uLamps.w?0.:smoothstep(0.,30.,min(p.z-uTunnel.y,uTunnel.z-p.z)); }
+`;
 export const GLOBAL_UNIFORMS = /* glsl */`
 uniform float uTime, uPrevTime, uFrame, uWet, uEnvMips, uVisH, uSunSoft, uAOStrength, uCarOn, uMip;
 uniform vec3 uCam, uSunDir, uSunCol, uGroundBounce, uLeafBounce;
 uniform vec4 uRes, uVisRect, uGroundRect, uWind;
-uniform mat4 uViewProj, uPrevViewProj, uCarInv; uniform vec4 uSight; // the car as the camera should see it, w: on
-`;
+uniform mat4 uViewProj, uPrevViewProj, uCarInv; uniform vec4 uCarBox, uSight; // uSight: the car as the camera should see it, w: on
+uniform vec4 uTunnel, uLamps; // see globals.js
+vec2 besideCar(vec3 p){ return abs(p.xz-vec2(0.,uCarBox.y+uCarBox.z)*.5)-vec2(uCarBox.x,(uCarBox.y-uCarBox.z)*.5); } // metres beyond the flanks and the ends of the car, for a point in its own space
+${INDOORS}`;
 
 // Wind for foliage. bend: whole plant sway, flutter: leaf motion, phase decorrelates branches.
 export const WIND = /* glsl */`
@@ -66,7 +72,7 @@ uniform sampler2D uAO;
 uniform vec3 uSkySH[9];
 uniform mat4 uShadowMat[3];
 uniform vec4 uShadowInfo[3]; uniform vec4 uShadowPx;
-uniform vec3 uHeadPos[2]; uniform vec3 uHeadDir, uHeadCol, uBrakePos, uBrakeCol;
+uniform vec3 uHeadPos[2]; uniform vec3 uHeadDir, uHeadCol, uBrakePos, uBrakeCol, uLampCol;
 
 struct Surface {
   vec3 albedo; vec3 normal; float roughness; float metallic; float f0;
@@ -135,7 +141,7 @@ float sunShadow(vec3 p,vec3 n,float relH,float open,vec2 px){
     s+=w*k*cascadeShadow(i,p,n,rot,uSunSoft*(1.+float(i)*.7)); w*=1.-k; if(w<.01) break;
   }
   s+=w*far; if(uSunCol.x>1.) s=max(s,komorebi(p,open));
-  return min(own,s);
+  return min(own,s)*(1.-smoothstep(.1,.6,indoors(p))); // the shadow maps end before a long tunnel does
   #endif
 }
 vec2 envBRDF(float r,float nv){ vec4 c0=vec4(-1.,-.0275,-.572,.022),c1=vec4(1.,.0425,1.04,-.04); vec4 q=r*c0+c1; float a=min(q.x*q.x,exp2(-9.28*nv))*q.x+q.y; return vec2(-1.04,1.04)*a+q.zw; }
@@ -148,8 +154,8 @@ vec3 fres(vec3 f0,float c){ return f0+(1.-f0)*pow(1.-c,5.); }
 // Occlusion of the sky by the car body for points on the ground around it.
 float carOcclusion(vec3 wp,vec3 n){
   if(uCarOn<.5) return 1.;
-  vec3 p=(uCarInv*vec4(wp,1.)).xyz; if(abs(p.x)>4.||abs(p.z)>5.5||p.y>1.) return 1.;
-  vec2 d=abs(p.xz)-vec2(.90,2.22); float o=length(max(d,0.))+min(max(d.x,d.y),0.);
+  vec3 p=(uCarInv*vec4(wp,1.)).xyz; if(abs(p.x)>4.||abs(p.z)>5.7||p.y>1.) return 1.;
+  vec2 d=besideCar(p)+.10; float o=length(max(d,0.))+min(max(d.x,d.y),0.);
   float h=max(.16-p.y,.03);
   float under=1.-smoothstep(-.34,.86,o);           // directly below the floor
   float wide=.64*exp(-max(o,0.)*1.05)*saturate(1.2-p.y);  // the flank blocks half of the sky close to it
@@ -175,18 +181,51 @@ vec3 headlights(vec3 wp,vec3 n,vec3 v,vec3 alb,float rough,vec3 trans){
   return sum;
 }
 
+// The shade of the car under a lamp of the tunnel, all in car space: the way from p towards the lamp meets the floor, the shoulders and the roof. The longer that way, the softer the edge.
+float lampShade(vec3 p,vec3 l){
+  #ifdef ENV_IS_PROBE
+  const float inset=.16; // the car on itself: only what lies well below its skin
+  #else
+  const float inset=.05;
+  #endif
+  float s=1.;
+  for(int i=0;i<3;i++){ float h=i==0?.24:i==1?.60:uCarBox.w-.08, t=(h-p.y)/max(l.y,.05), soft=.02+.07*t; if(t<=0.) continue; // the roof is shorter and narrower than the rest
+    vec2 q=besideCar(p+l*t)+inset+.3+(i<2?vec2(0.):vec2(uCarBox.x*.36,(uCarBox.y-uCarBox.z)*.28)); s=min(s,smoothstep(-soft,soft,length(max(q,0.))+min(max(q.x,q.y),0.)-.3)); }
+  return s;
+}
+// The lamps of the tunnel hang in two rows. The four closest ones light a place, those behind them and the pale walls fill the shade.
+vec3 tunnelLight(vec3 wp,vec3 n,vec3 v,vec3 alb,float rough,vec3 trans,float ao){
+  if(uTunnel.w<=0.||abs(wp.x-uTunnel.x)>uTunnel.w||wp.y>uLamps.w||wp.z<uTunnel.y-16.||wp.z>uTunnel.z+16.) return vec3(0.);
+  vec3 sum=vec3(0.), p=(uCarInv*vec4(wp,1.)).xyz; float k=floor((wp.z-uTunnel.y)/uLamps.z-.5);
+  #ifdef PASS_PROBE
+  const bool shaded=false;
+  #else
+  bool shaded=uCarOn>.5&&all(lessThan(besideCar(p),vec2(2.)));
+  #endif
+  for(int i=0;i<4;i++){ float z=uTunnel.y+(k+.5+float(i>>1))*uLamps.z; if(z<uTunnel.y||z>uTunnel.z) continue; vec3 d=vec3(uTunnel.x+(float(i&1)*2.-1.)*uLamps.x,uLamps.y,z)-wp; float r2=dot(d,d); vec3 l=d/sqrt(r2);
+    float a=(.3+.7*saturate(l.y))*(1.-smoothstep(.55,1.,abs(d.z)/uLamps.z))/(2.+r2); if(shaded) a*=lampShade(p,mat3(uCarInv)*l); sum+=a*(alb/PI*saturate(dot(n,l))+trans/PI*saturate(-dot(n,l))*.7+.04*ggx(n,v,l,max(rough,.22))); }
+  return uLampCol*(sum+alb*ao*(.0042+.0012*n.y)*smoothstep(-16.,14.,min(wp.z-uTunnel.y,uTunnel.z-wp.z)));
+}
+// Highlights that run over the lacquer from lamp to lamp.
+float tunnelGloss(vec3 wp,vec3 n,vec3 v,float rough){
+  if(uTunnel.w<=0.||abs(wp.x-uTunnel.x)>uTunnel.w||wp.z<uTunnel.y-16.||wp.z>uTunnel.z+16.) return 0.;
+  float sum=0., k=floor((wp.z-uTunnel.y)/uLamps.z-.5);
+  for(int i=0;i<4;i++){ float z=uTunnel.y+(k+.5+float(i>>1))*uLamps.z; if(z<uTunnel.y||z>uTunnel.z) continue; vec3 d=vec3(uTunnel.x+(float(i&1)*2.-1.)*uLamps.x,uLamps.y,z)-wp; float r2=dot(d,d); sum+=(1.-smoothstep(.55,1.,abs(d.z)/uLamps.z))/(2.+r2)*min(ggx(n,v,d/sqrt(r2),rough),14.); }
+  return sum;
+}
+
 // The last touch that does not depend on light: cleaner greens, and wetness that darkens and smooths porous surfaces.
 void settle(inout Surface s){
   if(max(s.trans.r,s.trans.g)>.001&&s.albedo.g>s.albedo.r*.98) s.albedo*=vec3(1.,1.04,.92), s.trans*=vec3(1.,1.04,.92);
   #ifdef POROUS
-  float wet=uWet*saturate(s.normal.y*.7+.4); s.albedo*=mix(1.,.55,wet); s.roughness=mix(s.roughness,min(s.roughness,.32),wet*.8);
+  float wet=uWet*(1.-indoors(vWP))*saturate(s.normal.y*.7+.4); s.albedo*=mix(1.,.55,wet); s.roughness=mix(s.roughness,min(s.roughness,.32),wet*.8);
   #endif
 }
 vec3 shade(Surface s,vec3 wp,vec3 v,float relH,vec2 px){
   #ifndef PASS_LIGHT
   settle(s);
   #endif
-  vec3 n=s.normal; float nv=saturate(dot(n,v));
+  vec3 n=s.normal; float nv=saturate(dot(n,v)), day=1.-indoors(wp); // day: what the crowns scatter reaches nobody in a tunnel
   float calm=1.; // of the car only: how much of its gloss a pixel keeps where the surface turns away within that pixel
   #ifdef ENV_IS_PROBE
   { vec3 e=fwidth(n); calm=1./(1.+9.*max(dot(e,e)-.04,0.)); s.roughness=sqrt(sqrt(min(pow(s.roughness,4.)+min(dot(e,e)*.25,.10),1.))); } // edges thinner than a pixel would sparkle and break into dots
@@ -206,19 +245,19 @@ vec3 shade(Surface s,vec3 wp,vec3 v,float relH,vec2 px){
   float vi=visIrradiance(vis,n); float open=saturate(vis.w*2.);
   // Gaps in the canopy: soft pools of light 3 to 8 metres wide, dark ground between them. The coarse volume is too smooth to hold them.
   vec2 pq=wp.xz+wp.y*vec2(.35,-.2); float pool=smoothstep(.30,.74,vnoise(pq*.17)*.62+vnoise(pq*.43+7.)*.38), dap=mix(1.,mix(.58,1.44,pool),(1.-smoothstep(.55,.95,open))*smoothstep(-.2,.5,n.y+.35));
-  if(s.trans.x+s.trans.y<=0.) vi+=(1.-vi)*.30*smoothstep(.1,.9,n.y)*saturate(.3+vis.w*6.); // light that trickles through the crowns reaches the forest floor evenly, the coarse volume cannot hold it
+  if(s.trans.x+s.trans.y<=0.) vi+=(1.-vi)*day*.30*smoothstep(.1,.9,n.y)*saturate(.3+vis.w*6.); // light that trickles through the crowns reaches the forest floor evenly, the coarse volume cannot hold it
   vec3 up=skyRadiance(vec3(0.,1.,0.));
   bool leaf=s.trans.x+s.trans.y>0.; float under=leaf?.48:1.75; // the ground collects light from every crown above it, a leaf deep in a crown hardly any
-  vec3 E=sky*vi + up*uLeafBounce*under*(1.-open*.6)*(.6+.4*n.y) + up*uGroundBounce*open*(.5-.5*n.y);
+  vec3 E=sky*vi + up*uLeafBounce*day*under*(1.-open*.6)*(.6+.4*n.y) + up*uGroundBounce*open*(.5-.5*n.y);
   E*=dap; vec3 amb=E*diff*aoTint(ao,diff)*car;
-  if(leaf){ float vb=visIrradiance(vis,-n); amb+=(sky*vb+up*uLeafBounce*.24)*s.trans*ao*car*dap; }
+  if(leaf){ float vb=visIrradiance(vis,-n); amb+=(sky*vb+up*uLeafBounce*day*.24)*s.trans*ao*car*dap; }
   // reflection
   vec3 r=reflect(-v,n); r=normalize(mix(r,n,s.roughness*s.roughness*.4));
   vec2 eb=envBRDF(s.roughness,nv);
   #ifdef ENV_IS_PROBE
   vec3 env=carMirror(envAt(r,s.roughness*uEnvMips*.9),r); float so=saturate(pow(nv+ao,exp2(-16.*s.roughness-1.))-1.+ao);
   #else
-  float rv=visRadiance(vis,r); vec3 env=mix(up*uLeafBounce*.8,envAt(r,max(s.roughness*uEnvMips*.9,1.5)),smoothstep(.05,.85,rv)); float so=saturate(pow(nv+ao,exp2(-16.*s.roughness-1.))-1.+ao)*car;
+  float rv=visRadiance(vis,r); vec3 env=mix(up*uLeafBounce*.8,envAt(r,max(s.roughness*uEnvMips*.9,1.5)),max(smoothstep(.05,.85,rv),1.-day)); float so=saturate(pow(nv+ao,exp2(-16.*s.roughness-1.))-1.+ao)*car;
   #endif
   vec3 spec=env*(f0*eb.x+eb.y)*so*calm; if(leaf) spec*=.5; // a leaf is hidden by its neighbours from most of the sky it could mirror
   // sun
@@ -226,12 +265,12 @@ vec3 shade(Surface s,vec3 wp,vec3 v,float relH,vec2 px){
   vec3 sun=uSunCol*sh; vec3 dir=vec3(0.);
   if(nl>0.){ vec3 h=normalize(v+L); dir+=diff/PI*nl+fres(f0,saturate(dot(v,h)))*ggx(n,v,L,s.roughness)*(leaf?.22:calm); } // the waxy gloss of single leaves would turn whole sprays white
   dir+=s.trans/PI*saturate(.25-nl*.9)*1.1*(1.+1.6*pow(saturate(dot(-v,L)),6.));
-  vec3 col=amb+spec+dir*sun+headlights(wp,n,v,diff,s.roughness,s.trans);
+  vec3 col=amb+spec+dir*sun+headlights(wp,n,v,diff,s.roughness,s.trans)+tunnelLight(wp,n,v,diff,s.roughness,s.trans,ao*car);
   if(s.sheen>0.) col+=E*s.sheen*pow(1.-nv,3.)*s.albedo*car*mix(1.,ao,.7);
   #ifdef CLEARCOAT
   vec3 cn=s.ccNormal; float cnv=saturate(dot(cn,v)); float cf=.04+.96*pow(1.-cnv,5.); cf*=s.clearcoat*calm; vec3 cr=reflect(-v,cn);
   vec3 jt=vec3(ign(px+uFrame*5.3),ign(px.yx+uFrame*3.7+19.),ign(px+uFrame*2.9+53.))-.5; float es=float(textureSize(uEnv,0).x), foot=length(fwidth(cr))*es*.52; vec3 ce=envAt(cr+jt*(3.4/es),clamp(log2(max(foot,1.)),max(s.ccRough*uEnvMips,.6),4.5)); /* where the body bends sharply one pixel sees a wide piece of the forest */ /* the jitter is averaged over time and hides the texels */ float sunny=saturate(luma(uSunCol)*.1); ce=carMirror(ce,cr)*mix(mix(.62,.34,sunny),1.85,smoothstep(.14,.85,luma(ce)/max(luma(up)+luma(uSunCol)*.10,1e-4))); /* lacquer: gaps of sky stand out hard against the dark forest, as in the video */ col=col*(1.-cf)+ce*cf*mix(1.,ao,.6);
-  float bend=dot(fwidth(cn),fwidth(cn)), cra=sqrt(sqrt(min(pow(max(s.ccRough,.07),4.)+min(bend*.5,.12),1.))); col+=cf*min(ggx(cn,v,L,cra),14.)*sun; // seams and tight bends would break up into dots
+  float bend=dot(fwidth(cn),fwidth(cn)), cra=sqrt(sqrt(min(pow(max(s.ccRough,.07),4.)+min(bend*.5,.12),1.))); col+=cf*(min(ggx(cn,v,L,cra),14.)*sun+uLampCol*tunnelGloss(wp,cn,v,max(cra,.10))); // seams and tight bends would break up into dots
   #endif
   return col+s.emissive;
 }

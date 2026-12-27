@@ -18,21 +18,28 @@ export function flatten(src, stride) {
   return { pts, hs: hs.length * 2 === pts.length ? hs : [] };
 }
 
-export function normalizeMap({ roads = [], routes = [], size = 1200, lanterns = [] }) {
+export function normalizeMap({ roads = [], routes = [], size = 1200, lanterns = [], far = [] }) {
   const R = roads.map(r => ({ ...flatten(r.points || r.pts || r, r.stride), width: r.width || 5, closed: !!r.closed, minor: r.kind === 'path' || r.kind === 'trail' || r.minor }));
   const T = routes.map(r => {
     const f = flatten(r.points || r.pts, r.stride);
+    if (!r.closed) f.lying = lieDown(f.pts, r.checkpoints || []);
     if (r.closed && f.pts.length > 4) { f.pts.push(f.pts[0], f.pts[1]); if (f.hs.length) f.hs.push(f.hs[0]); }
     const dist = [0];
     for (let i = 2; i < f.pts.length; i += 2) dist.push(dist[dist.length - 1] + Math.hypot(f.pts[i] - f.pts[i - 2], f.pts[i + 1] - f.pts[i - 1]));
     const length = r.length || r.lengthM || dist[dist.length - 1];
     // Checkpoints: metres along the route, or positions.
-    const marks = (r.checkpoints || []).map(c => typeof c === 'number' ? along(f.pts, dist, c) : nearest(f.pts, dist, -(c.x ?? c[0]), -(c.z ?? c[c.length - 1])));
+    const marks = (r.checkpoints || []).map(c => typeof c === 'number' ? along(f.pts, dist, c) : !r.closed ? along(f.pts, dist, c.s) : nearest(f.pts, dist, -(c.x ?? c[0]), -(c.z ?? c[c.length - 1])));
     let climb = 0;
     for (let i = 1; i < f.hs.length; i++) climb += Math.max(0, f.hs[i] - f.hs[i - 1]);
     return { ...r, ...f, dist, length, marks, climb: r.climb ?? climb };
   });
-  return { roads: R, routes: T, size, lanterns: lanterns.map(l => ({ id: l.id, x: -(l.x ?? l[0]), y: -(l.z ?? l[l.length - 1]), found: !!l.found, hint: l.hint })) };
+  return { roads: R, routes: T, size, far: far.map(r => flatten(r.points).pts), lanterns: lanterns.map(l => ({ id: l.id, x: -(l.x ?? l[0]), y: -(l.z ?? l[l.length - 1]), found: !!l.found, hint: l.hint })) };
+}
+
+/** A route of five kilometres and ninety metres wide would be a hairline. Its drawing lies on the side and is fourteen times as wide as it should be. */
+function lieDown(p, checkpoints) {
+  const x0 = p[0], turn = (x, y) => [-y, (x - x0) * 14], pts = [], dist = [0]; for (let i = 0; i < p.length; i += 2) { pts.push(...turn(p[i], p[i + 1])); if (i) dist.push(dist[dist.length - 1] + Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1])); }
+  return { pts, dist, marks: checkpoints.map(c => along(pts, dist, dist[Math.min(dist.length - 1, Math.round(c.index / 4))])) };
 }
 
 function along(pts, dist, s) {
@@ -58,13 +65,14 @@ function smooth(p, X, Y) {
 
 /** Drawing of one route on top of the road net, fitted into w x h units. small = only the line. */
 export function routeDrawing(map, route, { w = 100, h: H = 70, pad = 6, small = false } = {}) {
+  const flat = route.lying; if (flat) route = flat;
   const p = route.pts;
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); }
   const k = Math.min((w - pad * 2) / (x1 - x0 || 1), (H - pad * 2) / (y1 - y0 || 1));
   const ox = w / 2 - (x0 + x1) / 2 * k, oy = H / 2 - (y0 + y1) / 2 * k, X = v => +(v * k + ox).toFixed(1), Y = v => +(v * k + oy).toFixed(1);
   let body = '';
-  if (!small) for (const r of map.roads) body += `<path class="r-road${r.minor ? ' is-minor' : ''}" d="${smooth(r.pts, X, Y)}"/>`;
+  if (!small && !flat) for (const r of map.roads) body += `<path class="r-road${r.minor ? ' is-minor' : ''}" d="${smooth(r.pts, X, Y)}"/>`;
   body += `<path class="r-line" pathLength="1" d="${smooth(p, X, Y)}"/>`;
   if (!small && p.length > 4) {
     const tick = (m, l, cls) => `<path class="${cls}" d="M${X(m.x) - m.ty * l} ${Y(m.y) + m.tx * l}L${X(m.x) + m.ty * l} ${Y(m.y) - m.tx * l}"/>`;
@@ -80,7 +88,8 @@ export function routeDrawing(map, route, { w = 100, h: H = 70, pad = 6, small = 
 export function profile(route, w = 400, H = 44) {
   const { hs, dist } = route;
   if (hs.length < 2) return '';
-  const lo = Math.min(...hs), hi = Math.max(...hs), L = dist[dist.length - 1], span = Math.max(hi - lo, 12);
+  const lo = Math.min(...hs), hi = Math.max(...hs); if (hi - lo < 1) return '';
+  const L = dist[dist.length - 1], span = Math.max(hi - lo, 12);
   const X = s => (s / L * w).toFixed(1), Y = v => +(H - 10 - (v - lo) / span * (H - 13)).toFixed(1);
   let d = '', marks = '';
   for (let i = 0; i < hs.length; i++) d += (i ? 'L' : 'M') + X(dist[i]) + ' ' + Y(hs[i]);
@@ -94,6 +103,8 @@ export function createMinimap(cssSize) {
   const canvas = h('canvas'), g = canvas.getContext('2d');
   // Ring and car never move, so they are not part of the canvas.
   const el = h('div.minimap', { 'aria-hidden': 'true' }, canvas, h('span.car', { html: '<svg viewBox="-8 -11 16 20"><path d="M0-9Q5.5-2 6 7L0 4-6 7Q-5.5-2 0-9Z"/></svg>' }));
+  const DARK = 'rgba(8,10,9,.5)', PALE = 'rgba(243,242,236,.7)', RED = '#f04e2e', PX = 1.9; // PX: metres per css pixel
+  const trace = (c, p) => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); };
   let N = 0, C = 0, mask = null, sheet = null, k = 1, half = 0, map = null, route = null;
   let lx = 1e9, lz = 0, lh = 0, lnext = -1, lzoom = 0;
 
@@ -117,17 +128,13 @@ export function createMinimap(cssSize) {
     sheet.width = sheet.height = Math.ceil(half * 2 * k);
     const s = sheet.getContext('2d');
     s.scale(k, k); s.translate(half, half); s.lineJoin = s.lineCap = 'round';
-    const trace = p => { s.beginPath(); s.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) s.lineTo(p[i], p[i + 1]); };
-    const px = 1.9; // metres per css pixel
     for (const pass of [0, 1]) for (const r of map.roads) {
-      trace(r.pts); if (r.closed) s.closePath();
-      s.strokeStyle = pass ? (r.minor ? 'rgba(243,242,236,.42)' : 'rgba(243,242,236,.7)') : 'rgba(8,10,9,.5)';
-      s.lineWidth = (r.minor ? 1.6 : 2.6) * px + (pass ? 0 : 3 * px);
+      trace(s, r.pts); if (r.closed) s.closePath();
+      s.strokeStyle = pass ? (r.minor ? 'rgba(243,242,236,.42)' : PALE) : DARK;
+      s.lineWidth = (r.minor ? 1.6 : 2.6) * PX + (pass ? 0 : 3 * PX);
       s.stroke();
     }
-    if (route) {
-      trace(route.pts); s.strokeStyle = '#f04e2e'; s.lineWidth = 3.4 * px; s.stroke();
-    }
+    if (route) { trace(s, route.pts); s.strokeStyle = RED; s.lineWidth = 3.4 * PX; s.stroke(); }
     lx = 1e9;
   }
 
@@ -150,6 +157,11 @@ export function createMinimap(cssSize) {
       g.setTransform(c, s, -s, c, C, cy);
       g.drawImage(sheet, x - half, z - half, half * 2, half * 2);
       g.globalCompositeOperation = 'source-over';
+      if (z > half - 200) { // the straight leaves the sheet, so it is drawn anew in every picture
+        g.save(); g.translate(x, z); g.lineJoin = g.lineCap = 'round';
+        for (const p of map.far) for (const pass of [0, 1]) { trace(g, p); g.strokeStyle = !pass ? DARK : route?.lying ? RED : PALE; g.lineWidth = (pass ? 3.4 : 6) * PX; g.stroke(); }
+        g.restore();
+      }
       const u = 1 / zoom;
       if (route) for (let i = 0; i < route.marks.length; i++) {
         if (i && (i < next || next === 0)) continue; // already passed

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { rng } from '../../core/rng.js';
 
 const W = 1024, H = 1536, MINCHO = '"Yu Mincho","Hiragino Mincho ProN","Noto Serif JP","MS Mincho",serif', LATIN = '"Segoe UI","Helvetica Neue",Arial,sans-serif';
-export const PLACES = { 'Cedar Lane': '杉の道', 'Leaf Fork': '木の葉辻', 'Maple Lane': 'もみじ道', 'Old Bridge': '古木橋', 'Hill Lane': '坂上道', 'Shrine': '狐森神社', 'Ford': '浅瀬渡し', 'Bamboo Grove': '青竹林', 'Ridge Road': '尾根道', 'High Ridge': '雲見峰', 'Lookout': '遠見台' };
+export const PLACES = { 'Cedar Lane': '杉の道', 'Leaf Fork': '木の葉辻', 'Maple Lane': 'もみじ道', 'Old Bridge': '古木橋', 'Hill Lane': '坂上道', 'Shrine': '狐森神社', 'Ford': '浅瀬渡し', 'Bamboo Grove': '青竹林', 'Ridge Road': '尾根道', 'High Ridge': '雲見峰', 'Lookout': '遠見台', 'Thunder Road': '雷神街道', 'Tunnel': '雷神隧道' };
 const DIGITS = '〇一二三四五六七八九', kanji = n => (n < 10 ? DIGITS[n] : (n >= 20 ? DIGITS[Math.floor(n / 10)] : '') + '十' + (n % 10 ? DIGITS[n % 10] : ''));
 
 /** Collects labels while props are placed, texture() draws them. */

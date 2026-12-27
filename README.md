@@ -6,7 +6,7 @@ A photoreal driving game in a Japanese forest that runs in the browser. Every me
 
 *Komorebi* (木漏れ日) is the light that falls through leaves.
 
-Most pictures here come from the trailer. It was rendered offline in 4K with the engine of the game, so the game itself looks simpler while you drive. The two of the garage are from the running game.
+Most pictures here come from the trailer. It was rendered offline in 4K with the engine of the game, so the game itself looks simpler while you drive. The ones of the garage and the tunnel are from the running game.
 
 [Watch the trailer](https://github.com/Leonxlnx/komorebi/releases/latest)
 
@@ -16,7 +16,7 @@ Most pictures here come from the trailer. It was rendered offline in 4K with the
 
 You can also [build it yourself](#build). That gives you `KOMOREBI.html`, one file that opens with a double click, with no server and no network. Photo mode can save its pictures there.
 
-This is a fork of [Leonxlnx/komorebi](https://github.com/Leonxlnx/komorebi) with Endless Drive and a garage of ten cars. The original game is in [its releases](https://github.com/Leonxlnx/komorebi/releases/latest).
+This is a fork of [Leonxlnx/komorebi](https://github.com/Leonxlnx/komorebi) with Endless Drive, the Thunder Straight and a garage of twelve cars. The original game is in [its releases](https://github.com/Leonxlnx/komorebi/releases/latest).
 
 | Key | Action |
 |---|---|
@@ -31,9 +31,10 @@ This is a fork of [Leonxlnx/komorebi](https://github.com/Leonxlnx/komorebi) with
 
 A gamepad and touch work too. The interface is in English, German is in the settings.
 
-## Ten cars
+## Twelve cars
 
-![Nine of the ten cars in the forest](docs/media/cars.jpg)
+![Suzaku in evening light and Kaguya at night](docs/media/vision.jpg)
+![Nine more of the twelve cars in the forest](docs/media/cars.jpg)
 
 | Car | | Power | Weight | 0 to 100 km/h | Top speed |
 |---|---|---|---|---|---|
@@ -47,8 +48,10 @@ A gamepad and touch work too. The interface is in English, German is in the sett
 | **Arashi**, storm | endurance racer with twelve open trumpets | 450 hp | 860 kg | 3.4 s | 318 km/h |
 | **Raijin**, god of thunder | hybrid hypercar, V8 with two turbos | 1,253 hp | 1,450 kg | 2.1 s | 380 km/h |
 | **Hotaru**, firefly | electric, one motor per wheel | 1,924 hp | 2,080 kg | 2.2 s | 387 km/h |
+| **Suzaku**, vermilion bird | vision car, V16 with four turbos under a tail of feathers | 2,101 hp | 1,580 kg | 2.0 s | 472 km/h |
+| **Kaguya**, moon princess | vision car, a gas turbine that feeds four electric motors | 2,449 hp | 1,690 kg | 2.0 s | 517 km/h |
 
-Speed and acceleration are measured, not made up: a script drives every car on flat asphalt in the game's own physics and writes down what it can do. Each car has its own engine, gearbox, tyres, weight and sound. Three of them drive all four wheels, and one only hums. Paint and rims are up to you.
+Speed and acceleration are measured, not made up: a script drives every car on flat asphalt in the game's own physics and writes down what it can do. Each car has its own engine, gearbox, tyres, weight and sound. Five of them drive all four wheels, one only hums, and one sounds like a jet. Paint and rims are up to you.
 
 ![The garage](docs/media/garage.jpg)
 
@@ -73,11 +76,13 @@ Milliseconds per picture in the maple lane on an Apple M4 that also ran other pr
 
 ## What is in it
 
-- Free drive, an endless lane through a forest that keeps growing, time trial against your own ghost, drift scoring, a garage with ten cars and photo mode
+- Free drive, an endless lane through a forest that keeps growing, time trial against your own ghost, drift scoring, a garage with twelve cars and photo mode
 - Three routes with a cedar forest, maples, a bamboo grove, a creek ford, a waterfall, shrine gates and a mountain ridge
+- The Thunder Straight: 4.7 km of wide asphalt south of the map, with a tunnel of 700 m in the middle. Reach it without a cut from Cedar Lane in free drive, or as the fourth route of the time trial, out and back
 - Six kinds of weather and light, from sunbeams to a moonlit night
 - Twelve hidden stone lanterns
 
+![Kaguya at 513 km/h in the tunnel of the Thunder Straight](docs/media/tunnel.jpg)
 ![The car in front of the tea house in evening light](docs/media/teahouse.jpg)
 ![The car in the bamboo grove](docs/media/bamboo.jpg)
 

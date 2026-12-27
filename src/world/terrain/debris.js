@@ -98,8 +98,8 @@ export class Debris {
     this.id = Object.fromEntries(this.kinds.map((k, i) => [k.name, i])); this.reach = Math.max(...this.kinds.map(k => k.reach)); this.small = 15; this.placed = this.kinds.slice();
     this.pool = new Pool(); this.carpet = new Carpet(engine, List, { heightAt, maskAt, half, leaves, masks }); this.kinds.push(...this.carpet.kinds);
   }
-  /** Another ground below everything: { heightAt, maskAt, waterAt, half }. What was laid out is forgotten. */
-  move({ heightAt, maskAt, waterAt, half }) { Object.assign(this, { heightAt, maskAt, waterAt, half }); Object.assign(this.carpet, { heightAt, maskAt, half }); this.tiles.clear(); this.carpet.key.fill(-1); }
+  /** Another ground below everything: { heightAt, maskAt, waterAt, half }. What was laid out is forgotten, unless the place looks the same there. */
+  move({ heightAt, maskAt, waterAt, half }, keep = false) { Object.assign(this, { heightAt, maskAt, waterAt, half }); Object.assign(this.carpet, { heightAt, maskAt, half }); if (keep) return; this.tiles.clear(); this.carpet.key.fill(-1); }
   _key(i, j) { return (i + 4096) * 8192 + j + 4096; }
   _kind(o) {
     let from = 0; const f = o.fade ?? 0; o.lists = o.lods.map(([geometry, to], i) => {

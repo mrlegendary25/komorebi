@@ -6,9 +6,11 @@ const CELL = 4, CELLS = WORLD / CELL;
 export const COLLIDER_TYPES = ['tree', 'bamboo', 'rock', 'log', 'post', 'fence', 'rail', 'stone', 'building', 'border'];
 export const BORDER = 474; // m from the centre, the last forest rows stand behind it
 
-export function createColliders() {
+/** exit: the lane that leaves the map in the south, there the border is open. */
+export function createColliders(exit) {
   const shapes = []; // capsule: [0, type, x0, z0, x1, z1, r], box: [1, type, x, z, halfX, halfZ, rot]
   const type = Object.fromEntries(COLLIDER_TYPES.map((n, i) => [n, i]));
+  const gap = 15, middle = z => { let i = exit.n - 1; while (i > 0 && exit.z[i] > z) i--; return exit.x[i]; }; // half the width of that opening
   let P, start, items;
 
   const api = {
@@ -71,7 +73,10 @@ export function createColliders() {
       }
       const bx = Math.abs(x) + r - BORDER, bz = Math.abs(z) + r - BORDER;
       if (bx > depth) { depth = bx; nx = -Math.sign(x); nz = 0; kind = type.border; hit = -1; }
-      if (bz > depth) { depth = bz; nx = 0; nz = -Math.sign(z); kind = type.border; hit = -1; }
+      if (bz > depth) {
+        const off = z > 0 ? x - middle(z) : 1e9, side = Math.abs(off) + r - gap; // beside the lane that leads out the border becomes a wall along it
+        if (side >= bz) { depth = bz; nx = 0; nz = -Math.sign(z); kind = type.border; hit = -1; } else if (side > depth) { depth = side; nx = -Math.sign(off); nz = 0; kind = type.border; hit = -1; }
+      }
       if (depth <= 0) return null;
       out.nx = nx; out.nz = nz; out.depth = depth; out.type = COLLIDER_TYPES[kind]; out.index = hit;
       return out;

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { specOf } from './measure-cars.mjs';
 import { decode } from '../src/assets/car/kit/pack.js';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), MODELS = path.join(ROOT, 'src/assets/car/models'), IDS = ['hayate', 'tsubame', 'shirasagi', 'suzume', 'yaiba', 'kitsune', 'shizuku', 'arashi', 'raijin', 'hotaru'];
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), MODELS = path.join(ROOT, 'src/assets/car/models'), IDS = ['hayate', 'tsubame', 'shirasagi', 'suzume', 'yaiba', 'kitsune', 'shizuku', 'arashi', 'raijin', 'hotaru', 'suzaku', 'kaguya'];
 registerHooks({ load: (url, ctx, next) => (url.endsWith('.bin') ? { format: 'module', shortCircuit: true, source: `export default new Uint8Array(Buffer.from('${fs.readFileSync(fileURLToPath(url)).toString('base64')}','base64'))` } : next(url, ctx)) });
 
 /** Every part as { material, position, index }, in car space. */
@@ -16,7 +16,7 @@ async function partsOf(id) {
   if (id === 'hayate') { const { buildCarSet } = await import('../src/assets/car/build.js'), s = await buildCarSet(); return s.body.map(p => ({ material: p.material, position: p.geometry.attributes.position.array, index: p.geometry.index?.array || Uint32Array.from({ length: p.geometry.attributes.position.count }, (_, i) => i) })); }
   return decode(zlib.inflateRawSync(fs.readFileSync(path.join(MODELS, id, 'body.bin')))).filter(p => !p.group);
 }
-const CELL = 0.01, Z0 = -2.8, W = 560, H = 150;
+const CELL = 0.01, Z0 = -3, W = 600, H = 150;
 /** Shadow of the triangles on a grid of centimetres. */
 function shadow(parts, keep) {
   const g = new Uint8Array(W * H); for (const p of parts) { if (!keep(p)) continue; const P = p.position, I = p.index; for (let t = 0; t < I.length; t += 3) {

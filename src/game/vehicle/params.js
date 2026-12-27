@@ -50,6 +50,7 @@ export const TUNE = {
     antiRoll: [11e3, 5.5e3],
     bumpTravel: 0.105, droopTravel: 0.115, stopLength: 0.055, stopStiffness: 210e3,
     antiRollGeometry: 0.12, antiPitchGeometry: 0.25,
+    level: 0,                          // share of the downforce that an active suspension carries, 1: the body stays at its height at any speed
   },
 
   tyre: {

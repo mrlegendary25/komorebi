@@ -2,13 +2,17 @@
 import * as THREE from 'three';
 import { rng } from '../core/rng.js';
 import { createLayout } from './layout.js';
+import { HALF, STRAIGHT, TUNNEL } from './layout/design.js';
 import { TREE_SPECS, SPECIES } from './layout/scatter.js';
+import { deepIn, inTunnel, vaultAt } from './layout/straight.js';
 import { createTerrain, prepareTerrain, buildConifers, buildBroadleaf, buildPlants, buildProps, buildRocks } from './parts.js';
 import { createGates } from './gates.js';
 import { createCascade } from './cascade.js';
 import { createWater } from './water.js';
 import { loadBaked } from './baked.js';
 import { createEndless } from './endless/endless.js';
+import { createStraight } from './endless/straight.js';
+import { createStream } from './endless/stream.js';
 
 /** 0.5 m heights from the 1 m grid, same cubic as layout.heightAt, so wheels and ground agree. */
 function refineHeights(h, n) {
@@ -64,7 +68,7 @@ export async function createWorld(engine, progress = () => {}) {
   const layout = createLayout(7, await loadBaked());
   await step(0.16, 'Ground');
   const fine = refineHeights(layout.height, layout.heightSize); engine.setGround({ data: fine.data, n: fine.n, x0: -layout.half, z0: -layout.half, size: layout.size });
-  engine.setLanes(...laneEdges(layout.masks));
+  const lanes = laneEdges(layout.masks); engine.setLanes(...lanes);
   const terrain = createTerrain(engine, layout, await prepareTerrain(engine, k => progress(0.16 + 0.18 * k, 'Ground')));
   await step(0.34, 'Cedars and bamboo'); const con = buildConifers(engine);
   await step(0.50, 'Maples and oaks'); const bro = buildBroadleaf(engine);
@@ -101,30 +105,40 @@ export async function createWorld(engine, progress = () => {}) {
   await thicken(engine.quality, false); engine.onLevel = q => { thicken(q); };
   props.place(layout.props, layout); createWater(engine, layout); createCascade(engine, layout, rocks.boulder);
   const planted = new Set(engine.scatter.species.flatMap(s => [...s.lists, ...(s.shadows || []).flatMap(o => o.lists), ...(s.mirror || [])].flatMap(l => l.meshes)));
-  const gates = createGates(engine, layout), C = layout.creek, brook = { near: 0, x: 0, z: 0 };
+  const gates = createGates(engine, (x, z) => land().heightAt(x, z)), C = layout.creek, brook = { near: 0, x: 0, z: 0 };
   await step(0.93, 'Light between the leaves'); engine.bakeVisibility(new Float32Array(crowns));
 
-  // The endless lane grows the same plants. What stands only here (bridge, water, gates, pools of light) is taken away for that time.
-  const endless = createEndless(engine, { terrain, fixed: engine.scene.children.filter(o => !before.has(o) && !planted.has(o)), palette: {
-    tree: species, shrub, fern, grass: [...blade.tuft, ...blade.tall], herb: pl.herb, moss: pl.moss, ivy: pl.ivy, rock: rocks.rock, boulder: rocks.boulder, pebble: rocks.pebbleGroup, log: rocks.log, stump: rocks.stump, root: rocks.root, branch: rocks.branch } });
-  const land = () => (endless.on ? endless : layout);
+  // Ground that grows while driving, with the same plants. What stands only here (bridge, water, gates, pools of light) is taken away for the endless lane.
+  const stream = createStream(engine, { terrain }), palette = {
+    tree: species, shrub, fern, grass: [...blade.tuft, ...blade.tall], herb: pl.herb, moss: pl.moss, ivy: pl.ivy, rock: rocks.rock, boulder: rocks.boulder, pebble: rocks.pebbleGroup, log: rocks.log, stump: rocks.stump, root: rocks.root, branch: rocks.branch };
+  const endless = createEndless(engine, { stream, palette, fixed: engine.scene.children.filter(o => !before.has(o) && !planted.has(o)) });
+  const M = layout.masks, straight = createStraight(engine, { stream, palette, layout, crowns, home: { heights: fine, roadmap: M.roadmap, groundmap: M.groundmap, extra: M.extra, lane: lanes[0], size: M.size }, onChange: () => world.onGround?.() });
+  const land = () => (endless.on ? endless : straight.on ? straight.land : layout);
 
   // where the car waits in the menu: on the start lane, looking at the junction with the notice board
   const home = { x: 2.2, z: 40, heading: Math.PI }, world = {
-    layout, terrain, props, gates, home, endless,
+    layout, terrain, props, gates, home, endless, straight,
     /** What the car drives on right now: heightAt, normalAt, surfaceAt, collide, nearestRoad. */
     get land() { return land(); }, freeStart: onLane(layout, 5, 92, Math.PI),
     medals: Object.fromEntries(layout.routes.map(r => [r.id, medals(r)])),
     update(camera, dt, t) { terrain.update(camera, dt); props.update?.(dt, { time: t, camera }); },
-    setNight(v) { props.setNight?.(v); },
+    /** Called when another ground is shown. loose: what lies on it, for the effects (fx/worldmap.js). */
+    onGround: null, get loose() { return endless.on ? null : straight.on ? stream.loose : undefined; },
+    setNight(v) { props.setNight?.(v); }, setWeather() { straight.weather(); },
     /** fraction of the way from a to b that is free of ground and trunks */
-    collideCamera: (() => { const o = {}; return (a, b) => { const n = 5; for (let i = 2; i <= n; i++) { const k = i / n, x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, h = land().collide(x, z, 0.16, o); if (h && h.depth > 0 && land().terrainAt(x, z) + 5 > a.y) return Math.max(0.42, k - 0.24); } return 1; }; })(),
+    collideCamera: (() => { const o = {}; return (a, b) => { const n = 5; if (straight.on && inTunnel(b.z)) return underVault(a, b); for (let i = 2; i <= n; i++) { const k = i / n, x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, h = land().collide(x, z, 0.16, o); if (h && h.depth > 0 && land().terrainAt(x, z) + 5 > a.y) return Math.max(0.42, k - 0.24); } return 1; }; })(),
     /** Closeness of the creek 0..1 and where it is, for the sound. */
-    creekNear(x, z) { if (endless.on) { brook.near = 0; return brook; } let b = 1e9, k = 0; for (let i = 0; i < C.n; i += 4) { const d = (C.x[i] - x) ** 2 + (C.z[i] - z) ** 2; if (d < b) { b = d; k = i; } } brook.near = Math.max(0, 1 - Math.sqrt(b) / 46) ** 2; brook.x = C.x[k]; brook.z = C.z[k]; if (C.fall) { const f = Math.max(0, 1 - Math.hypot(C.fall.x - x, C.fall.z - z) / 85) ** 1.4; if (f > brook.near * 0.5) { brook.near = Math.max(f, brook.near); brook.x = C.fall.x; brook.z = C.fall.z; } } return brook; }, // the waterfall carries farther than the creek
-    forestAt: (x, z) => { if (endless.on) return 0.85; const zn = layout.zoneAt(x, z); return zn === 'clearing' || zn?.name === 'clearing' ? 0.3 : 0.85; },
-    placeName: (x, z) => { if (endless.on) return null; const r = layout.nearestRoad(x, z); return r && (r.dist ?? r.edge ?? 0) < 12 ? r.road?.name?.replace(/^Gabelung.*/, 'Old Fork') : null; },
+    creekNear(x, z) { if (endless.on || z > 640) { brook.near = 0; return brook; } let b = 1e9, k = 0; for (let i = 0; i < C.n; i += 4) { const d = (C.x[i] - x) ** 2 + (C.z[i] - z) ** 2; if (d < b) { b = d; k = i; } } brook.near = Math.max(0, 1 - Math.sqrt(b) / 46) ** 2; brook.x = C.x[k]; brook.z = C.z[k]; if (C.fall) { const f = Math.max(0, 1 - Math.hypot(C.fall.x - x, C.fall.z - z) / 85) ** 1.4; if (f > brook.near * 0.5) { brook.near = Math.max(f, brook.near); brook.x = C.fall.x; brook.z = C.fall.z; } } return brook; }, // the waterfall carries farther than the creek
+    /** 0 outside .. 1 deep inside the tunnel, for the sound. */
+    tunnelAt: (x, z) => (straight.on ? deepIn(x, z) : 0),
+    forestAt: (x, z) => { if (endless.on || z > HALF) return 0.85; const zn = layout.zoneAt(x, z); return zn === 'clearing' || zn?.name === 'clearing' ? 0.3 : 0.85; },
+    placeName: (x, z) => { if (endless.on) return null; if (z > HALF) return inTunnel(z) ? 'Thunder Tunnel' : 'Thunder Straight'; const r = layout.nearestRoad(x, z); return r && (r.dist ?? r.edge ?? 0) < 12 ? r.road?.name?.replace(/^Gabelung.*/, 'Old Fork') : null; },
   };
   return world;
 }
 /** Goals. lapSeconds is the time of a perfect run, a careful keyboard driver (or the test bot) needs about 1.37 times as long. */
-function medals(r) { const t = r.lapSeconds, k = v => Math.round(r.lengthM * v / 1000) * 1000; return { time: { gold: Math.round(t * 1.34), silver: Math.round(t * 1.52), bronze: Math.round(t * 1.85) }, drift: { gold: k(22), silver: k(13), bronze: k(6) } }; }
+/** Inside the tunnel the camera stays below the vault and in front of the walls. */
+function underVault(a, b) {
+  for (let k = 1; k > 0.3; k -= 0.05) { const x = Math.abs(a.x + (b.x - a.x) * k - STRAIGHT.x); if (x < TUNNEL.half - 0.5 && a.y + (b.y - a.y) * k < STRAIGHT.y + vaultAt(x) - 0.8) return k; } return 0.3;
+}
+function medals(r) { if (r.open) return { time: { run: r.seconds } }; const t = r.lapSeconds, k = v => Math.round(r.lengthM * v / 1000) * 1000; return { time: { gold: Math.round(t * 1.34), silver: Math.round(t * 1.52), bronze: Math.round(t * 1.85) }, drift: { gold: k(22), silver: k(13), bronze: k(6) } }; }

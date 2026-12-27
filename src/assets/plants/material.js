@@ -39,7 +39,7 @@ vec3 vertexWorld(vec3 wp,Vertex v,float t){
   float k=v.col.b*v.scale;
   wp+=windOffset(wp,k*uMove.x,k*uMove.y,fract(v.seed*7.13+v.col.a),t);
   if(uCarOn>.5){ // the car pushes plants aside and flattens what is below it
-    vec3 p=(uCarInv*vec4(wp,1.)).xyz; vec2 q=abs(p.xz)-vec2(.98,2.3); float o=length(max(q,0.))+min(max(q.x,q.y),0.);
+    vec3 p=(uCarInv*vec4(wp,1.)).xyz; vec2 q=besideCar(p); float o=length(max(q,0.))+min(max(q.x,q.y),0.);
     float w=smoothstep(.38,-.12,o)*step(-1.5,p.y)*step(p.y,1.6)*step(.02,rel);
     vec3 away=q.x*1.6>q.y?vec3(sign(p.x),0.,0.):vec3(0.,0.,sign(p.z)); wp+=(transpose(mat3(uCarInv))*away)*w*min(rel,.5)*.55; wp.y-=max(rel-.05,0.)*w*.86;
   }

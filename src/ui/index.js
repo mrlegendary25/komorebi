@@ -18,7 +18,8 @@
  * ui.showHud(kind, { route }) 'free' | 'endless' | 'time' | 'drift' | null. Closes an open screen when kind is set.
  * ui.setMap({ roads, routes, size, lanterns })   world metres, call again (or setLantern) when a lantern is found
  *           roads     [{ points, width, closed, kind }]   points: [[x,z]] [[x,y,z]] [{x,z}] flat arrays (stride 2 or 3) or { x: [], y: [], z: [] }
- *           routes    [{ id, name, text, points, closed, length, checkpoints, medals: { gold, silver, bronze }, driftMedals, modes }]
+ *           routes    [{ id, name, text, points, closed, length, checkpoints, medals: { gold, silver, bronze } or { run: { [car]: seconds } }, driftMedals, modes }]
+ *           far       [{ points }]   roads outside of the map, drawn live on the minimap
  *                     checkpoints: metres along the route or positions; on a loop the first one may be the start line. medals in seconds, driftMedals in points.
  *           lanterns  [{ id, x, z, found, hint }]   the pause screen shows the hint of the closest one that is not found yet
  * ui.setLantern(id)          marks one lantern as found on the map

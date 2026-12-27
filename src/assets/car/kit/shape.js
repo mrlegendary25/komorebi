@@ -76,8 +76,8 @@ export function region(P) {
 // to: space to drawing, from: a point outside the car above a place in the drawing, dir: the way the pencil falls.
 export const SIDE = { to: (x, y, z) => [z, y], from: (u, v) => [1.35, v, u], dir: [-1, 0, 0] };
 export const TOP = { to: (x, y, z) => [x, z], from: (u, v) => [u, 1.75, v], dir: [0, -1, 0] };
-export const FRONT = { to: (x, y, z) => [x, y], from: (u, v) => [u, v, 2.75], dir: [0, 0, -1] };
-export const REAR = { to: (x, y, z) => [x, y], from: (u, v) => [u, v, -2.75], dir: [0, 0, 1] };
+export const FRONT = { to: (x, y, z) => [x, y], from: (u, v) => [u, v, 3], dir: [0, 0, -1] };
+export const REAR = { to: (x, y, z) => [x, y], from: (u, v) => [u, v, -3.2], dir: [0, 0, 1] };
 /** Looking square onto a sloping pane: angle in degrees from the horizontal, 90 = upright. front: windscreen, else rear window. v runs up the slope from the point y0, z0. */
 export function slope(angle, y0, z0, front = true) {
   const a = angle * PI / 180, s = Math.sin(a), c = Math.cos(a), f = front ? 1 : -1, up = [0, s, -c * f], out = [0, c, s * f];

@@ -19,7 +19,7 @@ void main(){
   vec3 p=mod(h*2.*B+fall*uTime-c+B,2.*B)-B+c, e=abs(p-c)/B; float d=distance(p,uCam);
   float fade=(shell==0?smoothstep(1.3,2.4,d):shell==1?smoothstep(3.5,6.,d):smoothstep(8.,12.,d))*(1.-smoothstep(.72,1.,max(e.x,max(e.y,e.z)))); if(fade<=0.||p.y<groundHeight(p.xz)) return;
   // Below closed crowns no thin rain arrives, only heavy drips at fixed places. Gusts bring it in waves.
-  Air a=airAt(p); float open=openSky(a), here=drip?1.-smoothstep(.25,.6,open):smoothstep(.06,.42,open)*(.45+.9*vnoise(p.xz*.13-uWind.xy*uTime*1.6)); if(k.y>uAmount*here) return;
+  Air a=airAt(p); float open=openSky(a), here=drip?1.-smoothstep(.25,.6,open):smoothstep(.06,.42,open)*(.45+.9*vnoise(p.xz*.13-uWind.xy*uTime*1.6)); if(k.y>uAmount*here||indoors(p)>0.) return;
   // The streak is the way of the drop past the camera while the shutter is open.
   vec3 toCam=(uCam-p)/d, way=(fall-uCamVel)*uLate.z*1.5; float len=length(way); vec3 ax=way/len, side=normalize(cross(ax,toCam)); len=clamp(len,.06,.36);
   float thick=drip?.0022:mix(.0009,.0016,k.z), w=max(thick,uPixel*d*.55), cover=thick/w, wide=w, tall=len*.5;
@@ -52,7 +52,7 @@ void main(){
   } else {
     const float R=5.; vec2 q=h.xy*2.*R, c=uCam.xz+ahead().xz*R*.86; p.xz=mod(q-c+R,2.*R)-R+c; p.y=groundHeight(p.xz)+.006; vec2 e=vec2(.25,0.); up=normalize(vec3(groundHeight(p.xz-e.xy)-groundHeight(p.xz+e.xy),.5,groundHeight(p.xz-e.yx)-groundHeight(p.xz+e.yx)));
     if(uCarOn>.5){ vec3 b=(uCarInv*vec4(p,1.)).xyz; if(abs(b.x)<uCarSize.x*.5&&abs(b.z)<uCarSize.z*.5) return; } }
-  Air a=airAt(p+up*.1); float open=openSky(a); if(hash12(vec2(id,n))>open*1.7+.22) return;
+  Air a=airAt(p+up*.1); float open=openSky(a); if(hash12(vec2(id,n))>open*1.7+.22||indoors(p)>0.) return;
   float d=distance(p,uCam); if(d<.5) return; vec3 toCam=(uCam-p)/d; float px=uPixel*d; bool burst=car||h.z>.30, ring=car||h.y>.62; vec3 wp;
   float run2=car?0.:length(uCamVel)*uLate.z, calm=1./(1.+run2*28.); // what rushes past while the shutter is open is spread too thin to see
   float alpha=calm*smoothstep(${(5 * 1.8).toFixed(1)},6.,d); if(alpha<.02) return;

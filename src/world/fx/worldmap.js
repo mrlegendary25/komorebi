@@ -20,6 +20,8 @@ export function createWorldMap(layout) {
     }
   } else for (let i = 0; i < d.length; i += 4) d[i] = 200;
   const t = new THREE.DataTexture(d, n, n); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
-  const even = new THREE.DataTexture(new Uint8Array([185, 0, 0, 70]), 1, 1); even.needsUpdate = true; const uniform = { value: t };
-  return { uniform, /** Off: litter everywhere, no water, slight hollows. For places that are not on the map. */ show(on) { uniform.value = on ? t : even; }, rect: new THREE.Vector4(-size / 2, -size / 2, size, size), dispose() { t.dispose(); even.dispose(); } };
+  const even = new THREE.DataTexture(new Uint8Array([185, 0, 0, 70]), 1, 1); even.needsUpdate = true; const uniform = { value: t }, rect = new THREE.Vector4();
+  /** other: a map that repeats after `size` metres, null: litter everywhere, no water, slight hollows, for places that are on no map. */
+  const show = other => { uniform.value = other === undefined ? t : other || even; if (other) rect.set(0, 0, size, size); else rect.set(-size / 2, -size / 2, size, size); }; show();
+  return { uniform, show, rect, dispose() { t.dispose(); even.dispose(); } };
 }

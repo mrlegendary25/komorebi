@@ -1,11 +1,11 @@
-// Garage: ten cars, their numbers, and paint and rims for each of them. Every step is applied to the live car at once.
+// Garage: twelve cars, their numbers, and paint and rims for each of them. Every step is applied to the live car at once.
 import { h, points, dec } from '../dom.js';
 import { t } from '../lang.js';
 import { CARS, barsOf, carOf, lookOf, paintsOf, rimsOf } from '../data.js';
 import { hints } from '../widgets.js';
 
 /** Side view of a car in its own colours, all to the same scale. */
-const drawing = ({ shape: s }) => `<svg viewBox="-262 -146 516 149" aria-hidden="true" focusable="false"><path class="c-body" d="${s.body}"/><path class="c-glass" d="${s.glass}"/>` +
+const drawing = ({ shape: s }) => `<svg viewBox="-292 -146 554 149" aria-hidden="true" focusable="false"><path class="c-body" d="${s.body}"/><path class="c-glass" d="${s.glass}"/>` +
   s.wheels.map(([x, y, r]) => `<circle class="c-tyre" cx="${x}" cy="${y}" r="${r}"/><circle class="c-rim" cx="${x}" cy="${y}" r="${(r * 0.62).toFixed(1)}"/>`).join('') + '</svg>';
 
 export function garage(ctx) {

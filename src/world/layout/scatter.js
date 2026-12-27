@@ -1,7 +1,7 @@
 // Plants, stones and dead wood. Trees come in two passes: hand-guided rows of trunks beside the lanes, then a
 // variable-radius Poisson disc fill for the forest behind them.
 import { clamp, rng, smoothstep } from '../../core/rng.js';
-import { BUSH_WALLS, FERN_SPOTS, HALF, LOOKOUT, RUNOFF, TWIG_SPOTS, VIEWS, WORLD } from './design.js';
+import { BUSH_WALLS, FERN_SPOTS, HALF, LOOKOUT, NODES, RUNOFF, TWIG_SPOTS, VIEWS, WORLD } from './design.js';
 import { tileAt, tileFbm } from './noise.js';
 import { beside } from './props.js';
 import { SURFACE } from './roads.js';
@@ -238,7 +238,7 @@ export function scatterAll({ roads, creek, terrain, zones, props, ground, seed }
   }
   for (let n = 0; n < tiles; n++) {
     const tx = (n & 127) * 8 - HALF, tz = (n >> 7) * 8 - HALF, e0 = edgeAt(tx + 4, tz + 4);
-    if (Math.max(Math.abs(tx + 4), Math.abs(tz + 4)) > BORDER + 8 || e0 > 95) continue;
+    if (e0 > 95 || (Math.max(Math.abs(tx + 4), Math.abs(tz + 4)) > BORDER + 8 && (tz < 0 || Math.abs(tx - NODES.exit.x) > 80))) continue; // only where the lane leaves the map somebody comes that close
     const close = 1 - smoothstep(9, 48, e0), rim = 1 - smoothstep(3, 16, e0);
     readZones(tx + 4, tz + 4);
     const zw = w.slice(), wetTile = water[coarse(tx + 4, tz + 4)];

@@ -189,8 +189,8 @@
 .pick span { color: var(--soft); }
 .pick b { margin: 0 1rem 0 .75rem; }
 .pick .line { margin: 0; font-size: 1.0625rem; }
-.cars { display: flex; gap: 1rem; margin-left: -.25rem; }
-.car { position: relative; flex: 1 1 0; min-width: 6.5rem; max-width: 12rem; padding: .75rem .25rem 0; color: var(--soft); transition: color .14s; }
+.cars { display: flex; gap: 1rem; margin: 0 calc(-1 * var(--edge)) 0 -.25rem; padding-right: var(--edge); overflow-x: auto; scrollbar-width: none; scroll-padding-inline: .5rem var(--edge); }
+.car { position: relative; flex: 1 1 0; min-width: 5.75rem; max-width: 12rem; padding: .75rem .25rem 0; color: var(--soft); transition: color .14s; }
 .car > * { display: block; }
 .car .name { margin-top: .5rem; font-size: 1.0625rem; line-height: 1.3; }
 .c-body { fill: var(--c); stroke: rgba(243, 242, 236, .42); stroke-width: 1.6; }
@@ -492,7 +492,7 @@
   .gauge { margin-top: .2rem; }
   .chip { width: 2.1rem; height: 2.25rem; }
   .chips { gap: .3rem; }
-  .cars { gap: .6rem; overflow-x: auto; scrollbar-width: none; margin-right: calc(-1 * var(--edge)); padding-right: var(--edge); scroll-padding-inline: .5rem var(--edge); }
+  .cars { gap: .6rem; }
   .s-garage .hints { display: none; }
   .car { flex: none; width: 6.5rem; padding-top: .5rem; }
   .car .name { margin-top: .25rem; font-size: 1rem; }

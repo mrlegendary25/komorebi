@@ -50,7 +50,10 @@ export function readGarage(saved) {
 /** What a car wears right now: { paint, rim } as entries of the lists above. */
 export function lookOf(garage, id = garage.car) { const l = garage.looks[id] || {}, P = paintsOf(id), Q = rimsOf(id); return { paint: P.find(p => p.id === l.paint) || P[0], rim: Q.find(p => p.id === l.rim) || Q[0] }; }
 /** Medal times of a route for one car: a slow car gets more time, a very fast one hardly less, because the lanes are narrow for everybody. */
-export const timesFor = (times, car) => { const k = Math.max(0.95, carOf(car).facts.pace); return Object.fromEntries(Object.entries(times).map(([m, t]) => [m, Math.round(t * k)])); };
+export const timesFor = (times, car) => {
+  if (times.run) { const t = times.run[car]; return { gold: Math.round(t * 1.05), silver: Math.round(t * 1.12), bronze: Math.round(t * 1.25) }; } // the Thunder Straight: only speed counts, so every car is measured against its own best run
+  const k = Math.max(0.95, carOf(car).facts.pace); return Object.fromEntries(Object.entries(times).map(([m, t]) => [m, Math.round(t * k)]));
+};
 /** Best runs are kept per car. The Hayate keeps the names from the time when it was the only one. */
 export const bestsKey = car => (car === 'hayate' ? 'bests' : 'bests:' + car);
 export const ghostKey = (car, route) => (car === 'hayate' ? 'ghost:' + route : `ghost:${car}:${route}`);

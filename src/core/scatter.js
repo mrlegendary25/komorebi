@@ -69,7 +69,7 @@ function family(kinds) {
 /** Where a level of detail ends at a higher setting. The gain is full for what stands near; from 45 m on it fades, because triangles smaller than a pixel only cost time. Never below what High gives. */
 const reach = (d, k) => { const w = d * k; return k <= 1.5 || w < 45 ? w : Math.max(d * 1.5, 45 + (w - 45) * 0.35); };
 export class Scatter {
-  constructor(engine) { this.engine = engine; this.pools = Array.from({ length: 5 }, () => new Pool()); /* picture, three cascades, reflection */ this.horizon = new Horizon(); this.species = []; this.planes = new Float64Array(24); this.frustum = new THREE.Frustum(); this.m4 = new THREE.Matrix4(); this.stats = { instances: 0, tris: 0 }; }
+  constructor(engine) { this.engine = engine; this.pools = Array.from({ length: 5 }, () => new Pool()); /* picture, three cascades, reflection */ this.horizon = new Horizon(); this.species = []; this.shows = 'home'; this.planes = new Float64Array(24); this.frustum = new THREE.Frustum(); this.m4 = new THREE.Matrix4(); this.stats = { instances: 0, tris: 0 }; }
   /**
    * add({ name, instances: Float32Array of 8 per instance (x,y,z,scale, yaw,leanX,leanZ,seed), radius, height (bounds at scale 1),
    *   lods: [{ parts: [{ geometry, material(set) }], dist }],  // dist = end of the LOD range in metres, last one = draw distance
@@ -97,11 +97,12 @@ export class Scatter {
     const other = (li, cap, pick, layer) => { const l = Math.min(li, o.lods.length - 1), sets = o.lods[l].parts.map(p => p.material[pick]); return kinds.map((kind, k) => { const L = new List(size(cap, k), many[k]); if (many[k]) kind.lods[l].parts.forEach((p, j) => { if (sets[j]) scene.add(L.mesh(p.geometry, sets[j], layer)); }); return L; }); };
     if (o.shadow) sp.shadows = (o.shadow.lods || [1, 2, 2]).map((li, c) => (li === null ? null : { c, lists: other(li, o.shadow.cap, 'shadow', LAYER.SHADOW0 + c) })).filter(Boolean);
     if (o.probe) sp.mirror = other(o.probe.lod, o.probe.cap, 'probe', LAYER.PROBE);
-    if (this.wild) { sp.home = sp.cells; sp.cells = sp.wild = []; }
+    sp.home = sp.cells; sp.wild = []; sp.sets = this._sets(sp);
     this.species.push(sp); return sp;
   }
-  /** Shows the plants of the endless world instead of those that were added, or the other way round. */
-  stage(wild) { if (this.wild === wild) return; this.wild = List.wild = wild; for (const sp of this.species) { if (wild) { sp.home = sp.cells; sp.cells = sp.wild ??= []; } else sp.cells = sp.home; sp.around = []; } }
+  /** Which plants are shown: 'home' those that were added, 'wild' those of plant(), 'both'. */
+  stage(what) { if (this.shows === what) return; this.shows = what; List.wild = what !== 'home'; for (const sp of this.species) { sp.sets = this._sets(sp); sp.around = []; } }
+  _sets(sp) { return this.shows === 'home' ? [sp.home] : this.shows === 'wild' ? [sp.wild] : [sp.home, sp.wild]; }
   /** Where a model ended up: { sp, kind }, or null when nothing of it was planted and it has no meshes. */
   find(model) { for (const sp of this.species) if (!sp.grove) { const kind = (sp.kinds || [sp]).findIndex(k => k.lods === model.lods); if (kind >= 0) return { sp, kind }; } return null; }
   /** Adds a square of BLOCK x BLOCK cells with its corner at x0, z0. plants: Map model -> numbers, 8 per plant. Hand the result to unplant(). */
@@ -116,7 +117,7 @@ export class Scatter {
         if (from[0] === at) return; const h = sp.height * ms, w = CELL * 0.7072 + sp.radius * ms; list.push({ data, from, block, x: x0 + (q % BLOCK + 0.5) * CELL, z: z0 + (Math.floor(q / BLOCK) + 0.5) * CELL, y: (y0 + y1 + h) / 2, top: y1 + h, w, r: Math.hypot(w, (y1 - y0 + h) / 2) });
       });
       for (const c of list) block.y += c.y / list.length; for (const c of list) { block.r = Math.max(block.r, Math.hypot(c.x - block.x, c.y - block.y, c.z - block.z) + c.r); block.w = Math.max(block.w, Math.hypot(c.x - block.x, c.z - block.z) + c.w); block.top = Math.max(block.top, c.top); }
-      (sp.wild ??= []).push(...list); sp.around = []; out.push({ sp, data, block, list });
+      sp.wild.push(...list); sp.around = []; out.push({ sp, data, block, list });
     }
     return out;
   }
@@ -135,7 +136,7 @@ export class Scatter {
   /** Cells of a species around a point in groups, searched again only after some metres. Every user (picture, each shadow cascade, reflection) keeps its own list. */
   _around(sp, slot, x, z, r) {
     const q = (sp.around ??= [])[slot]; if (q && q.r >= r && (q.x - x) ** 2 + (q.z - z) ** 2 < 144) return q.groups;
-    const m = r + 12, groups = []; let g = null; for (const c of sp.cells) { if ((c.x - x) ** 2 + (c.z - z) ** 2 > m * m) continue; if (g?.block !== c.block) groups.push(g = { block: c.block, cells: [] }); g.cells.push(c); }
+    const m = r + 12, groups = []; let g = null; for (const cells of sp.sets) for (const c of cells) { if ((c.x - x) ** 2 + (c.z - z) ** 2 > m * m) continue; if (g?.block !== c.block) groups.push(g = { block: c.block, cells: [] }); g.cells.push(c); }
     const far = c => (c.x - x) ** 2 + (c.z - z) ** 2; if (!slot) { groups.sort((a, b) => far(a.block) - far(b.block)); for (const l of groups) l.cells.sort((a, b) => far(a) - far(b)); } return (sp.around[slot] = { x, z, r, groups }).groups; // near before far for the picture: what stands behind costs less
   }
   _look(cam) { this.m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.m4); this.frustum.planes.forEach((p, i) => { const o = i * 4, P = this.planes; P[o] = p.normal.x; P[o + 1] = p.normal.y; P[o + 2] = p.normal.z; P[o + 3] = p.constant; }); }

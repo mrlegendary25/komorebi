@@ -6,6 +6,7 @@
 // roads[]     { id, name, n, step, length, x, y, z, tx, tz, s, width, curvature (+ = left), bank, crown, surface (see SURFACE), open, from, to }
 // routes[]    { id, name, lengthM, lapSeconds, legs, start { x, y, z, heading }, checkpoints[{ x, y, z, heading, width, s, index }],
 //               line { n, step, x, y, z, tx, tz, s, width, curvature, speed (m/s) }, project(x, z, hint, out) -> { index, s, lateral } }
+//               The last one runs outside of the map, down the Thunder Straight and back (layout/straight.js): open = not a loop, modes = where it is offered
 // masks       roadmap and groundmap 2048 x 2048 RGBA (0.5 m), extra 1024 x 1024 RGBA (1 m), row 0 lies at z = -512.
 //               roadmap   R lane core, G edge and gravel shoulder, B wheel ruts, A metres to the lane edge: a / 255 * 32 - 8, negative on the lane
 //               groundmap R leaf litter, G moss and grass, B rock, A wetness
@@ -24,6 +25,7 @@ import { BORDER, createColliders } from './layout/colliders.js';
 import { buildCreek } from './layout/creek.js';
 import { buildMasks, decodeEdge } from './layout/masks.js';
 import { buildRoads, buildRoutes, SURFACE } from './layout/roads.js';
+import { buildStraightRoute } from './layout/straight.js';
 import { buildTerrain, sampleHeight } from './layout/terrain.js';
 import { buildZones } from './layout/zones.js';
 import { tileAt } from './layout/noise.js';
@@ -51,7 +53,7 @@ export function createLayout(seed = 7, baked = null) {
   const props = buildProps(roads, routes, creek, pads, terrainAt, seed); lap('props');
   const plants = baked?.plants || scatterAll({ roads, creek, terrain, zones, props, ground: terrainAt, seed }); lap('plants');
   if (!baked?.masks) paintCanopy(masks.extra, masks.extraSize, plants.trees); lap('canopy');
-  const colliders = createColliders();
+  const colliders = createColliders(roads.byId.donnerweg);
   addPropColliders(props, colliders); addPlantColliders(plants, colliders); colliders.build(); lap('colliders');
 
   // The bridge deck is not part of the height field, it lies above it as a strip that follows the lane profile.
@@ -107,6 +109,7 @@ export function createLayout(seed = 7, baked = null) {
     out.type = type; out.grip = s.grip; out.roughness = s.roughness; out.drag = s.drag; out.wet = groundmap[k + 3] / 255;
     return out;
   };
+  routes.push(buildStraightRoute()); // last: nothing on the map depends on it
   const scenes = SCENES.map(([id, route, x, z]) => {
     const r = routes.find(q => q.id === route), l = r.line, i = r.project(x, z).index;
     return { id, route, x: l.x[i], y: l.y[i], z: l.z[i], heading: Math.atan2(l.tx[i], l.tz[i]) };

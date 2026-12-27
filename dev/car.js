@@ -10,5 +10,6 @@ try {
   const m = new URLSearchParams(location.search).get('m'), mod = m ? null : await LOAD[v](), t0 = performance.now(), set = m ? await (await import('../src/assets/car/models/index.js')).buildSet(m) : mod.buildCarSet ? await mod.buildCarSet() : setFromParts(await mod.buildCar()), t1 = performance.now();
   const car = createCar(lab.engine, set), C = set.spec?.colours; window.car = car; console.log(`set ${(t1 - t0).toFixed(0)} ms, car ${(performance.now() - t1).toFixed(0)} ms`); car.uniforms.uLights.value = 0; car.setPaint(C ? { srgb: C.paint, flake: C.flake || '#ffffff', metal: C.metal ?? 0.3 } : PAINTS[0]); car.setRim(C?.rim || RIMS[0].srgb);
   car.update({ pos: [0, 0, 0], quat: [0, 0, 0, 1], wheels: [0, 1, 2, 3].map(() => ({ compression: 0, steer: 0, spin: 0 })) });
+  window.__view = async (from, to, fov) => { const c = lab.camera; c.fov = fov; c.position.set(...from); c.lookAt(...to); c.updateMatrixWorld(); lab.engine.post.reset = true; lab.draw(48); };
   await lab.ready('R03');
 } catch (e) { fail(e); }

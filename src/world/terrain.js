@@ -48,8 +48,8 @@ export function createTerrain(engine, layout, baked = bakeAll(engine)) {
 
   const home = { uMaskTex: own.masks, uExtraTex: own.extra, uWorld: uniforms.uWorld.value, half, heightAt, waterAt, maskAt: debris.maskAt }; let squares = null;
   return {
-    /** Shows other maps: { uMaskTex, uExtraTex, uWorld, half, heightAt, waterAt, maskAt, squares() }, null = the own ones again. */
-    show(other) { const m = other || home; squares = other?.squares || null; for (const k of ['uMaskTex', 'uExtraTex', 'uWorld']) uniforms[k].value = m[k]; debris.move(m); },
+    /** Shows other maps: { uMaskTex, uExtraTex, uWorld, half, heightAt, waterAt, maskAt, squares() }, null = the own ones again. same: the ground around the camera did not change, what lies on it may stay. */
+    show(other, same = false) { const m = other || home; squares = other?.squares || null; for (const k of ['uMaskTex', 'uExtraTex', 'uWorld']) uniforms[k].value = m[k]; debris.move(m, same); },
     ground, heightAt, leaves, tiles, uniforms, tree, debris, stats: { terrain: tree.stats, debris: debris.stats },
     update(camera) { const n = engine.quality.relief; uRelief.value.set(n ? 9 : 0.01, Math.max(n, 1)); camera.updateMatrixWorld(); camera.updateProjectionMatrix(); if (squares) tree.updateSquares(camera, engine.quality.lod, squares()); else tree.update(camera, engine.quality.lod); debris.update(camera); },
     dispose() {

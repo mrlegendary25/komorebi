@@ -1,7 +1,7 @@
 // Shizuku, the droplet: a streamliner of the thirties with a supercharged straight eight. Metres, car space as in ../../spec.js.
 export const SPEC = {
   length: 4.60, width: 1.76, height: 1.40, wheelbase: 2.65, zFront: 1.325, zRear: -1.325, noseZ: 2.17, tailZ: -2.44, trackFront: 1.50, trackRear: 1.32,
-  wheelRadiusFront: 0.360, wheelRadiusRear: 0.360, tyreWidthFront: 0.165, tyreWidthRear: 0.165, rimRadiusFront: 0.240, rimRadiusRear: 0.240, archRadiusFront: 0.392, archRadiusRear: 0.392, groundClearance: 0.19,
+  wheelRadiusFront: 0.360, wheelRadiusRear: 0.360, tyreWidthFront: 0.165, tyreWidthRear: 0.165, rimRadiusFront: 0.240, rimRadiusRear: 0.240, archRadiusFront: 0.392, archRadiusRear: 0.392, groundClearance: 0.19, room: [0.028, 0.110],
   mass: 1360, cgHeight: 0.55, frontWeight: 0.49,
   // Straight eight with a supercharger, four long gears.
   drive: { engine: { size: 3.3, idle: 650, redline: 5700, curve: [[0, 110], [800, 232], [1500, 292], [2500, 326], [3500, 333], [4500, 313], [5300, 283], [5700, 254], [6300, 150]] }, gears: { ratios: [2.82, 1.74, 1.25, 0.95], final: 3.62, launch: 2900, upTime: 0.42, downTime: 0.34 }, drag: 1.10, downforce: 0, grip: 0.87, soft: 0.68, travel: 1.15 },

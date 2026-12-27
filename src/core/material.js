@@ -168,7 +168,7 @@ void clipFade(){
   #if defined(SCATTER)&&!defined(PASS_PROBE)
   // Nothing hides the car: plants between it and the camera are cut out along its outline.
   if(uSight.w>0.){ vec3 ap=vWP-uCam, ab=uSight.xyz-uCam; if(dot(ap,ab)<dot(ab,ab)*1.3){ // the ray through this point against the box around the car, its size varies per pixel for a soft rim
-    vec3 o=(uCarInv*vec4(uCam,1.)).xyz-vec3(0.,.6,0.), d=(uCarInv*vec4(ap,0.)).xyz; d+=vec3(lessThan(abs(d),vec3(1e-5)))*1e-5; vec3 b=vec3(1.0,.64,2.36)+mix(.05,.42,ditherNoise()), a0=(-b-o)/d, a1=(b-o)/d, lo=min(a0,a1), hi=max(a0,a1);
+    vec3 o=(uCarInv*vec4(uCam,1.)).xyz-vec3(0.,.6,(uCarBox.y+uCarBox.z)*.5), d=(uCarInv*vec4(ap,0.)).xyz; d+=vec3(lessThan(abs(d),vec3(1e-5)))*1e-5; vec3 b=vec3(uCarBox.x,.64,(uCarBox.y-uCarBox.z)*.5)+mix(.05,.42,ditherNoise()), a0=(-b-o)/d, a1=(b-o)/d, lo=min(a0,a1), hi=max(a0,a1);
     
     #if defined(LANE_CLEAR)&&!defined(HAS_ALPHA)
     lo.y=-1e9; hi.y=1e9; // a trunk goes as a whole, never leave its upper half hanging in the air
@@ -192,6 +192,9 @@ void main(){
   #endif
   #ifdef LANE_CLEAR
   if(vClear.x<vClear.y*(.82+.36*hash12(floor(vWP.xz*3.)))) discard;
+  #endif
+  #if defined(SCATTER)&&!defined(PASS_SHADOW)
+  if(uTunnel.w>0.&&abs(vWP.x-uTunnel.x)<uTunnel.w&&vWP.y<uLamps.w&&vWP.z>uTunnel.y&&vWP.z<uTunnel.z) discard; // trees on top of the tunnel look for the ground with their roots and would find the road
   #endif
   #ifndef PASS_SHADOW
   clipFade();

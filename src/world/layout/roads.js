@@ -71,7 +71,7 @@ function profile(road, def, way, a, b, seed) {
   };
   const calm = new Float32Array(n).fill(1);
   const quiet = (c, r) => { for (let i = 0; i < n; i++) calm[i] = Math.min(calm[i], smoothstep(r, r + 25, Math.abs(i - c) * step)); };
-  if (ASPHALT.road === road.id) mark(ASPHALT, SURFACE.asphalt, nearestIndex(road, ...ASPHALT.from), nearestIndex(road, ...ASPHALT.to));
+  for (const a of ASPHALT) if (a.road === road.id) mark(a, SURFACE.asphalt, nearestIndex(road, ...a.from), nearestIndex(road, ...a.to));
   if (BRIDGE.road === road.id) {
     const c = nearestIndex(road, BRIDGE.x, BRIDGE.z), h = BRIDGE.length / 2 / step;
     mark(BRIDGE, SURFACE.bridge, c - h, c + h); quiet(c, 14);
