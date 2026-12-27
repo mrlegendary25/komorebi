@@ -1,7 +1,7 @@
 // Small trim that is simpler to sweep than to extract from a field: grille blades, wing marks, lettering, exhaust tips, tyres.
 // Each builder returns { material: { pos, nor, idx } }.
-import { abs, cos, sin, hypot, max, PI } from './math.js';
-import { gradient } from './mesher.js';
+import { abs, cos, sin, hypot, max, PI } from '../../kit/math.js';
+import { gradient } from '../../kit/mesher.js';
 import { cowlZ, noseZ, skin, topY } from './skin.js';
 
 const unit = v => { const l = hypot(...v) || 1; return v.map(c => c / l); };

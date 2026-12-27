@@ -1,6 +1,6 @@
 // All solids of the car: field, extraction settings and material zones. One field per material family keeps borders crisp.
 // Every field is written for one half (x = distance from the centre plane) unless noted.
-import { hypot, max, min, abs, smax, smin, smaxE, cut, sqrt, step5, box2, ellipsoid, curve, PI, clamp } from './math.js';
+import { hypot, max, min, abs, smax, smin, smaxE, cut, sqrt, step5, box2, ellipsoid, curve, PI, clamp } from '../../kit/math.js';
 import { skin, topY, sideX, ventZ, humps, backZ, noseZ, cowlZ } from './skin.js';
 import { badges, deflector, digits, grille, pipes, script, tyre } from './trim.js';
 import { CAR } from '../../spec.js';

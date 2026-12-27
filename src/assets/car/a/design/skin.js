@@ -1,6 +1,6 @@
 // The outer skin: one smooth implicit body from side, top and section curves. No openings here.
 // x is always the distance from the centre plane (the car is symmetric).
-import { abs, curve, smaxE, smin, ramp, sqrt, exp, hypot, step5, max, mix } from './math.js';
+import { abs, curve, smaxE, smin, ramp, sqrt, exp, hypot, step5, max, mix } from '../../kit/math.js';
 import { CAR } from '../../spec.js';
 
 // Side view: centre line, and the fender crest line that runs from headlight over door to tail.

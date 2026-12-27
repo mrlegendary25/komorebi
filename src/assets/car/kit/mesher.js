@@ -208,7 +208,7 @@ export function engrave(mesh, f, lines, material, options) {
   }
   for (let t = 0; t < idx.length; t += 3) {
     const c = [0, 1, 2].map(a => (pos[idx[t] * 3 + a] + pos[idx[t + 1] * 3 + a] + pos[idx[t + 2] * 3 + a]) / 3); let to = material;
-    for (const s of lines) { const g = s.g(...c); if (s.kind === 'gap' ? abs(g) < (GAP.wall - 1e-5) * s.width && (!s.mask || s.mask(...c) > 0.5) : g < 0) to = s.floor || 'gap'; }
+    for (const s of lines) { const g = s.g(...c); if (s.kind === 'gap' ? abs(g) < GAP.edge && [0, 1, 2].every(e => { const i = idx[t + e] * 3; return abs(s.g(pos[i], pos[i + 1], pos[i + 2])) < (GAP.wall + 2e-4) * s.width; }) && (!s.mask || s.mask(...c) > 0.5) : g < 0) to = s.floor || 'gap'; } // corners decide: the middle of a long triangle can lie beside a curved line
     (groups[to] ??= []).push(idx[t], idx[t + 1], idx[t + 2]);
   }
   const base = normals(mesh, f), covers = {};
@@ -234,7 +234,7 @@ export function normals(mesh, f) {
 // Edge collapse. The cost of a collapse is the largest chord error (normal change times length) it creates in the ring,
 // so triangles follow curvature: long on flat panels, short across fillets. limit(x,y,z) gives a local maximum edge length.
 // slack(x,y,z) loosens the tolerance where nobody looks. lines = { label, dir }: vertices of a labelled line only slide along that line (label -1: fixed).
-export function simplify(mesh, f, { tol = 1e-4, maxEdge = 0.05, limit, slack, lines, lockBorder, curveTol = 1.6e-4, shade = Infinity, passes = 60 } = {}) {
+export function simplify(mesh, f, { tol = 1e-4, maxEdge = 0.05, limit, slack, lines, lockBorder, curveTol = 1.6e-4, lineTol = 4 * curveTol, shade = Infinity, passes = 60 } = {}) {
   const pos = Float64Array.from(mesh.pos), n = pos.length / 3, nor = normals(mesh, f), tri = Uint32Array.from(mesh.idx), T = tri.length / 3;
   const alive = new Uint8Array(T).fill(1), vt = Array.from({ length: n }, () => []), W = new Float64Array(n).fill(maxEdge);
   const S = new Float64Array(n).fill(1), label = lines ? lines.label : new Int32Array(n), dir = lines && lines.dir;
@@ -262,7 +262,7 @@ export function simplify(mesh, f, { tol = 1e-4, maxEdge = 0.05, limit, slack, li
       const a = v * 3, b = u * 3, dx = pos[a] - pos[b], dy = pos[a + 1] - pos[b + 1], dz = pos[a + 2] - pos[b + 2];
       let far = b; for (const w of rv) if (w !== u && label[w] === label[v]) far = w * 3; // the next vertex of the line must see u without cutting the corner
       const ex = pos[far] - pos[b], ey = pos[far + 1] - pos[b + 1], ez = pos[far + 2] - pos[b + 2];
-      if (far === b || abs(ex * dir[b] + ey * dir[b + 1] + ez * dir[b + 2]) > 4 * curveTol || abs(ex * dir[far] + ey * dir[far + 1] + ez * dir[far + 2]) > 4 * curveTol || abs(dx * dir[a] + dy * dir[a + 1] + dz * dir[a + 2]) > 4 * curveTol) return Infinity;
+      if (far === b || abs(ex * dir[b] + ey * dir[b + 1] + ez * dir[b + 2]) > lineTol || abs(ex * dir[far] + ey * dir[far + 1] + ez * dir[far + 2]) > lineTol || abs(dx * dir[a] + dy * dir[a + 1] + dz * dir[a + 2]) > lineTol) return Infinity;
     }
     // Tight rolled edges start out above the tolerance; there a collapse only must not make things worse.
     const allowed = max(tol, old * 1.08);

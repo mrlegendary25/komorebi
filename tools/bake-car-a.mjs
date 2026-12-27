@@ -7,7 +7,7 @@ import v8 from 'node:v8';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { PARTS } from '../src/assets/car/a/design/parts.js';
-import { engrave, extract, layers, merge, simplify, split, normals } from '../src/assets/car/a/design/mesher.js';
+import { engrave, extract, layers, merge, simplify, split, normals } from '../src/assets/car/kit/mesher.js';
 
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/assets/car/a/body.bin');
 const CACHE = path.join(os.tmpdir(), 'car-a-bake'), cacheFile = n => path.join(CACHE, n + '.v8');

@@ -1,13 +1,13 @@
 // Everything of the car that is not bodywork: wheels, interior, steering wheel, driver.
 // A part may carry `tint`, a colour that replaces the one of its material (grey wool on the driver).
 import { CAR } from '../spec.js';
-import { buildWheel } from './wheel.js';
+import { buildRunning, buildWheel } from './wheel.js';
 import { buildSeats } from './seat.js';
 import { buildCockpit } from './cockpit.js';
 import { buildSteeringWheel, STEERING } from './steering.js';
 import { buildDriver } from './driver.js';
 import { createDriverRig } from './rig.js';
-export { buildDriver, createDriverRig, buildWheel, buildSteeringWheel, STEERING };
+export { buildDriver, createDriverRig, buildRunning, buildWheel, buildSteeringWheel, STEERING };
 
 // The wheels are drawn a centimetre further out than the physics rolls them, flush with the arches.
 export function buildWheels() {

@@ -8,10 +8,10 @@ import { emblem } from './emblem.js';
 const SEG = 80, BLADES = 9, SWEEP = 0.46; // SWEEP: how far the tip of a blade runs ahead of its root, in radians. The rim lacquer in materials.js uses both numbers too.
 const polar = (x, r, t) => [x, r * Math.cos(t), r * Math.sin(t)];
 
-function dims(axle) {
-  const F = axle === 'front', R = F ? CAR.wheelRadiusFront : CAR.wheelRadiusRear, W = F ? CAR.tyreWidthFront : CAR.tyreWidthRear, rim = F ? CAR.rimRadiusFront : CAR.rimRadiusRear;
+function dims(axle, S = CAR) {
+  const F = axle === 'front', R = F ? S.wheelRadiusFront : S.wheelRadiusRear, W = F ? S.tyreWidthFront : S.tyreWidthRear, rim = F ? S.rimRadiusFront : S.rimRadiusRear;
   const hw = W / 2;
-  return { F, R, W, hw, rim, lip: hw - 0.0125, hub: hw - 0.036, disc: F ? 0.199 : 0.192, discX: F ? -0.030 : -0.042, size: F ? '255/35 ZR20' : '325/30 ZR20' };
+  return { F, R, W, hw, rim, lip: hw - 0.0125, hub: hw - 0.036, disc: F ? 0.199 : 0.192, discX: F ? -0.030 : -0.042, blocks: S === CAR ? 42 : Math.round(42 * R / 0.355 * Math.min(1.25, 0.27 / W) ** 0.5), size: S === CAR ? (F ? '255/35 ZR20' : '325/30 ZR20') : `${Math.round(W * 200) * 5}/${Math.round((R - rim) / W * 20) * 5} R${Math.round(rim * 2 / 0.0254 - 0.8)}` };
 }
 
 /* ---------- rim ---------- */
@@ -95,13 +95,13 @@ function tyre(d) {
   for (const [r, w] of [[lerp(q, R, 0.285), 0.0009], [lerp(q, R, 0.70), 0.0009]]) { // two fine moulded rings frame the lettering
     const x = sideX(side, r); out.push(lathe([{ a: x - 0.0002, b: r + w, na: 0.6, nb: 0.8 }, { a: x + 0.0008, b: r, na: 1, nb: 0 }, { a: x - 0.0002, b: r - w, na: 0.6, nb: -0.8 }], SEG));
   }
-  return { carcass: out, tread: tread(d, crown, depth, xs, xe), sideAt: r => sideX(side, r) };
+  return { carcass: out, tread: tread(d, crown, depth, xs, xe), side, sideAt: r => sideX(side, r) };
 }
 const sideX = (side, r) => { for (let k = 0; k < side.length - 1; k++) if ((side[k].b - r) * (side[k + 1].b - r) <= 0) return lerp(side[k].a, side[k + 1].a, (r - side[k].b) / (side[k + 1].b - side[k].b || 1)); return side.at(-1).a; };
 
 // Directional tread. The centre rib is closed, the middle ribs carry swept teeth, the shoulder blocks run round the shoulder.
 function tread(d, crown, depth, xs, xe) {
-  const m = mesh(), P = 42, w = xs, pitch = TAU / P, mid = [0.0180, w * 0.60], sh = mid[1] + 0.0075;
+  const m = mesh(), P = d.blocks, w = xs, pitch = TAU / P, mid = [0.0180, w * 0.60], sh = mid[1] + 0.0075;
   const sweepAng = a => -1.25 * pitch * (a / w) ** 1.25; // the centre leads, so the V bites forward
   const slope = x => { const a = Math.abs(x), e = 1e-3; return (crown(Math.min(xe, a + e)) - crown(Math.max(0, a - e))) / (2 * e) * Math.sign(x || 1); };
   // gap(k): groove width at k = 0 (inner end) .. 1 (outer end) of the block, in metres
@@ -215,6 +215,25 @@ export function buildWheel(side = 1, axle = 'front') {
   const spin = [...b.spin.map(make), make(['tyre-text', 'cloth', merge(text)]), make(['tyre-ribs', 'rubber', ribs]), make(['cap-mark', 'emblem', side > 0 ? b.capMark : mirrorZ(b.capMark)])];
   const fixed = [...b.fixed.map(make), make(['caliper-text', 'emblem', caliperText(b.k, side)])];
   return { spin, fixed };
+}
+/**
+ * Tyre, brake disc and caliper for a car of the garage, whose rims are baked (kit/wheels.js). opt: { disc: radius of the brake disc per axle, white: a pale ring on the side wall, drum: true }
+ * The brakes of the Hayate are the pattern, they are scaled around the axle.
+ */
+const running = new Map();
+export function buildRunning(S, side, axle, { disc = [0.155, 0.150], white = false, drum = false } = {}) {
+  const key = [S.wheelRadiusFront, S.wheelRadiusRear, S.tyreWidthFront, S.tyreWidthRear, S.rimRadiusFront, axle, white, drum, disc].join(); let b = running.get(key);
+  if (!b) {
+    const d = dims(axle, S), pattern = dims(axle), s = disc[axle === 'front' ? 0 : 1] / pattern.disc, t = tyre(d), shift = (d.hw - pattern.hw) * 0.8, fit = m => { const r = merge(m), q = { p: r.p.slice(), n: r.n.slice(), i: r.i }; for (let k = 0; k < q.p.length; k += 3) { q.p[k] = q.p[k] * 0.86 + shift; q.p[k + 1] *= s; q.p[k + 2] *= s; } return q; };
+    const plate = dx => [[-0.026, 0.03, 1, 0], [-0.026, 0.215, 1, 0], [-0.018, 0.232, 0.7, -0.7]].map(([x, r, na, nb]) => ({ a: pattern.discX + x + dx, b: r, na, nb })), shield = fit([lathe(plate(0), 40), lathe(plate(-0.0015), 40, { flip: true })]);
+    const spin = [['tyre', 'rubber', merge(t.carcass, t.tread)]], fixed = [['brake-shield', 'dark', shield]];
+    if (white) { const a = lerp(d.rim, d.R, 0.16), e = lerp(d.rim, d.R, 0.74), N = 7; spin.push(['white-wall', 'whiteWall', lathe(Array.from({ length: N + 1 }, (_, k) => { const r = lerp(a, e, k / N), h = 1e-3, g = (t.sideAt(r + h) - t.sideAt(r - h)) / (2 * h), l = len(1, g); return { a: t.sideAt(r) + 0.0012 * Math.min(1, 6 * Math.sin(Math.PI * k / N)), b: r, na: 1 / l, nb: -g / l }; }), SEG)]); }
+    if (drum) { const o = d.hw * 0.25, r = disc[axle === 'front' ? 0 : 1]; spin.push(['drum', 'steel', merge(turned([[o - 0.085, r * 0.96], [o - 0.085, r, 0.002], [o - 0.010, r, 0.004], [o, r * 0.93, 0.006], [o + 0.004, r * 0.5, 0.004], [o + 0.010, 0.03]], 48), Array.from({ length: 9 }, (_, k) => turned([[o - 0.080 + k * 0.0085, r], [o - 0.080 + k * 0.0085, r + 0.007, 0.001], [o - 0.0765 + k * 0.0085, r + 0.007, 0.001], [o - 0.0765 + k * 0.0085, r]], 48, [0, 0, 0], [1, 0, 0], 1)))]); }
+    else { const B = brakeDisc(pattern), k = caliper(pattern); spin.push(['disc', 'disc', fit(B.face)], ['disc-bell', 'blackPlastic', fit(B.bell)], ['disc-pins', 'steel', fit(B.pins)], ['disc-slot', 'dark', fit(B.slot)]); fixed.push(['caliper', 'caliper', fit(k.body)], ['caliper-steel', 'steel', fit(k.steel)], ['brake-pads', 'dark', fit(k.pads)]); }
+    b = { d, t, spin, fixed }; running.set(key, b);
+  }
+  const M = side > 0 ? m => m : mirrorX, make = ([n, m, g]) => part(`wheel-${n}`, m, M(g)), [text, ribs] = white ? [[], mesh()] : sidewallText(b.d, b.t.sideAt, side);
+  return { spin: [...b.spin.map(make), ...(white ? [] : [make(['tyre-text', 'cloth', merge(text)]), make(['tyre-ribs', 'rubber', ribs])])], fixed: b.fixed.map(make) };
 }
 // Pre-mirrored along the car so that the later X mirror gives a readable mark again.
 function mirrorZ(m) { const r = { p: m.p.slice(), n: m.n.slice(), i: m.i.slice() }; for (let k = 2; k < r.p.length; k += 3) { r.p[k] = -r.p[k]; r.n[k] = -r.n[k]; } return r; }
