@@ -6,7 +6,7 @@ A photoreal driving game in a Japanese forest that runs in the browser. Every me
 
 *Komorebi* (木漏れ日) is the light that falls through leaves.
 
-The pictures here come from the trailer. It was rendered offline in 4K with the engine of the game, so the game itself looks simpler while you drive.
+Most pictures here come from the trailer. It was rendered offline in 4K with the engine of the game, so the game itself looks simpler while you drive. The two of the garage are from the running game.
 
 [Watch the trailer](https://github.com/Leonxlnx/komorebi/releases/latest)
 
