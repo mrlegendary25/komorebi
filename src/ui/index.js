@@ -45,7 +45,7 @@
  *   garage      { car, looks, changed }     live, changed: 'car' | 'paint' | 'rim'
  *   conditions  { id }                      live preview of weather and light
  *   route       { id, preview: true }       a route has the focus
- *   photo       { open } | { hidden } | { key, value, photo } | { reset, photo }    on open: setScreen('photo', values), on close: setScreen('pause')
+ *   photo       { open } | { hidden } | { key, value, photo } | { reset, photo }    on open: setScreen('photo', { ...values, canSave }), on close: setScreen('pause')
  *   photoSave                               save the current picture
  *   touch       { steer -1..1 (right is +), throttle, brake, handbrake }   same object every time
  *   camera                                  next camera (touch button)

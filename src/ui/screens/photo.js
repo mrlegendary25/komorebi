@@ -11,14 +11,15 @@ const DIALS = [
   ['tilt', 'Tilt', { min: -30, max: 30, step: 1, format: n => dec(n, 0) + '°' }],
 ];
 
-/** data: start values { fov, focus, aperture, exposure, tilt } */
-export function photo(ctx, data = {}) {
+/** data: start values { fov, focus, aperture, exposure, tilt }. canSave: promise, the button for saving only shows when it can keep its word */
+export function photo(ctx, { canSave = Promise.resolve(true), ...data } = {}) {
   const start = { ...PHOTO, ...data }, v = { ...start }, dial = {};
   for (const [key, label, opt] of DIALS) {
     const el = dial[key] = slider({ label, value: v[key], onInput: n => { v[key] = n; ctx.emit('photo', { key, value: n, photo: v }); }, ...opt });
     el.prepend(h('span.name', {}, label));
   }
   const btn = (label, fn) => h('button.act', { type: 'button', 'data-f': true, onclick: fn }, h('span', {}, label));
+  const save = btn('Save picture', () => ctx.emit('photoSave')); save.hidden = true; canSave.then(ok => { save.hidden = !ok; });
   const hide = on => { el.classList.toggle('is-hidden', on); ctx.emit('photo', { hidden: on }); };
   const close = () => ctx.emit('photo', { open: false });
   const put = (key, n) => { v[key] = n; dial[key]._set(n); };
@@ -26,7 +27,7 @@ export function photo(ctx, data = {}) {
   const el = h('section.screen.s-photo', { 'aria-label': 'Photo mode' }, h('i.thirds'),
     h('div.deck', {},
       h('div.dials', {}, Object.values(dial)),
-      h('div.acts', {}, btn('Save picture', () => ctx.emit('photoSave')), btn('Hide the controls', () => hide(true)), btn('Reset', reset), btn('Done', close),
+      h('div.acts', {}, save, btn('Hide the controls', () => hide(true)), btn('Reset', reset), btn('Done', close),
         h('p.hints', {}, h('span.hint.for-keys', {}, h('b', {}, 'Mouse'), 'Turn'), h('span.hint.for-keys', {}, h('b', {}, 'Wheel'), 'Distance'), h('span.hint.for-keys', {}, h('b', {}, 'H'), 'Hide'),
           h('span.hint.for-pad', {}, h('b', {}, 'B'), 'Done')))));
   // The picture stays free for the camera, so a short tap (not a drag) brings the controls back.

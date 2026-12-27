@@ -32,6 +32,7 @@
 .ui *, .ui *::before, .ui *::after { box-sizing: border-box; }
 :where(.ui :is(p, h1, dl, dd, dt, table)) { margin: 0; padding: 0; }
 :where(.ui button) { all: unset; box-sizing: border-box; cursor: pointer; }
+.ui [hidden] { display: none; }
 :where(.ui i) { display: block; font-style: normal; }
 :where(.ui svg) { display: block; width: 100%; height: auto; }
 .ui [data-f]:focus, .ui [data-f]:focus-visible { outline: none; }

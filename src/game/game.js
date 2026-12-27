@@ -10,18 +10,12 @@ import { store } from './store.js';
 import { MODELS, buildSet } from '../assets/car/models/index.js';
 import { tuneFor } from './vehicle/cars.js';
 import { bestsKey, ghostKey, lookOf, medalFor, readGarage, timesFor } from '../ui/index.js';
+import { canSave, savePicture } from './save.js';
 import { time, points } from '../ui/dom.js';
 import { t as tr } from '../ui/lang.js';
 
 export const WEATHER_OF = { sun: 'sonne', overcast: 'bedeckt', golden: 'golden', mist: 'nebel', rain: 'regen', moon: 'nacht' };
 const DRY = {}; // reused surface objects per type, so that rain can lower the grip without allocation
-
-/** On a claude.ai page only the host may hand files to the player, everywhere else a link does it. */
-async function savePicture(blob) {
-  const filename = `komorebi-${Date.now()}.png`;
-  if (window.claude?.use) { const downloads = await window.claude.use('downloads'); if (!downloads) throw new Error('no downloads here'); return downloads.save({ filename, data: blob }); }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
-}
 
 export function createGame({ engine, world, car, set, garage, ghostCar, audio, ui, fx, canvas, quality }) {
   const { layout } = world, tmpN = { x: 0, y: 1, z: 0 }, tmpS = {};
@@ -143,7 +137,7 @@ export function createGame({ engine, world, car, set, garage, ghostCar, audio, u
   }
   function openPhoto() {
     g.paused = true; g.camTo = null; input.enable(false, true); const p = cams.camera.position, dx = p.x - st.pos[0], dy = p.y - st.pos[1] - 0.62, dz = p.z - st.pos[2]; Object.assign(cams.orbit, { yaw: Math.atan2(dx, dz), dist: Math.max(2.6, Math.hypot(dx, dy, dz)), pitch: Math.atan2(dy, Math.hypot(dx, dz)), fov: 45, shift: 0, zoom: 1, free: 1, auto: 0, roll: 0, vYaw: 0, vPitch: 0 });
-    g.photo = { fov: 45, focus: +cams.orbit.dist.toFixed(1), aperture: 2.8, exposure: 0, tilt: 0 }; applyPhoto(); ui.setScreen('photo', { ...g.photo });
+    g.photo = { fov: 45, focus: +cams.orbit.dist.toFixed(1), aperture: 2.8, exposure: 0, tilt: 0 }; applyPhoto(); ui.setScreen('photo', { ...g.photo, canSave: canSave() });
   }
   function applyPhoto() { const p = g.photo; if (!p) return; cams.orbit.fov = p.fov; cams.orbit.roll = p.tilt * Math.PI / 180; const S = engine.post.settings; S.dof = { focus: p.focus, aperture: 2.2 / Math.max(p.aperture, 1) }; S.exposure = Math.pow(2, p.exposure); }
   async function savePhoto() { audio.oneShot('shutter'); g.saveNext = true; }
