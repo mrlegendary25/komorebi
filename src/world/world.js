@@ -8,6 +8,7 @@ import { createGates } from './gates.js';
 import { createCascade } from './cascade.js';
 import { createWater } from './water.js';
 import { loadBaked } from './baked.js';
+import { createEndless } from './endless/endless.js';
 
 /** 0.5 m heights from the 1 m grid, same cubic as layout.heightAt, so wheels and ground agree. */
 function refineHeights(h, n) {
@@ -68,7 +69,7 @@ export async function createWorld(engine, progress = () => {}) {
   await step(0.34, 'Cedars and bamboo'); const con = buildConifers(engine);
   await step(0.50, 'Maples and oaks'); const bro = buildBroadleaf(engine);
   await step(0.64, 'Ferns and grasses'); const pl = buildPlants(engine);
-  await step(0.76, 'Stones and old timber'); const rocks = buildRocks(engine), props = buildProps(engine);
+  const before = new Set(engine.scene.children); await step(0.76, 'Stones and old timber'); const rocks = buildRocks(engine), props = buildProps(engine);
 
   const species = { cedar: con.cedar, bamboo: con.bamboo, maple: bro.maple, broadleaf: bro.broadleaf, beech: bro.beech, sapling: bro.sapling }, crowns = [], S = 65535;
   const add = (name, variants, arrays) => variants.forEach((v, k) => { if (arrays[k].length) engine.scatter.add({ name: `${name}${k}`, ...v, instances: arrays[k] }); });
@@ -99,21 +100,29 @@ export async function createWorld(engine, progress = () => {}) {
   };
   await thicken(engine.quality, false); engine.onLevel = q => { thicken(q); };
   props.place(layout.props, layout); createWater(engine, layout); createCascade(engine, layout, rocks.boulder);
+  const planted = new Set(engine.scatter.species.flatMap(s => [...s.lists, ...(s.shadows || []).flatMap(o => o.lists), ...(s.mirror || [])].flatMap(l => l.meshes)));
   const gates = createGates(engine, layout), C = layout.creek, brook = { near: 0, x: 0, z: 0 };
   await step(0.93, 'Light between the leaves'); engine.bakeVisibility(new Float32Array(crowns));
 
+  // The endless lane grows the same plants. What stands only here (bridge, water, gates, pools of light) is taken away for that time.
+  const endless = createEndless(engine, { terrain, fixed: engine.scene.children.filter(o => !before.has(o) && !planted.has(o)), palette: {
+    tree: species, shrub, fern, grass: [...blade.tuft, ...blade.tall], herb: pl.herb, moss: pl.moss, ivy: pl.ivy, rock: rocks.rock, boulder: rocks.boulder, pebble: rocks.pebbleGroup, log: rocks.log, stump: rocks.stump, root: rocks.root, branch: rocks.branch } });
+  const land = () => (endless.on ? endless : layout);
+
   // where the car waits in the menu: on the start lane, looking at the junction with the notice board
   const home = { x: 2.2, z: 40, heading: Math.PI }, world = {
-    layout, terrain, props, gates, home, freeStart: onLane(layout, 5, 92, Math.PI),
+    layout, terrain, props, gates, home, endless,
+    /** What the car drives on right now: heightAt, normalAt, surfaceAt, collide, nearestRoad. */
+    get land() { return land(); }, freeStart: onLane(layout, 5, 92, Math.PI),
     medals: Object.fromEntries(layout.routes.map(r => [r.id, medals(r)])),
     update(camera, dt, t) { terrain.update(camera, dt); props.update?.(dt, { time: t, camera }); },
     setNight(v) { props.setNight?.(v); },
     /** fraction of the way from a to b that is free of ground and trunks */
-    collideCamera: (() => { const o = {}; return (a, b) => { const n = 5; for (let i = 2; i <= n; i++) { const k = i / n, x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, h = layout.collide(x, z, 0.16, o); if (h && h.depth > 0 && layout.terrainAt(x, z) + 5 > a.y) return Math.max(0.42, k - 0.24); } return 1; }; })(),
+    collideCamera: (() => { const o = {}; return (a, b) => { const n = 5; for (let i = 2; i <= n; i++) { const k = i / n, x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, h = land().collide(x, z, 0.16, o); if (h && h.depth > 0 && land().terrainAt(x, z) + 5 > a.y) return Math.max(0.42, k - 0.24); } return 1; }; })(),
     /** Closeness of the creek 0..1 and where it is, for the sound. */
-    creekNear(x, z) { let b = 1e9, k = 0; for (let i = 0; i < C.n; i += 4) { const d = (C.x[i] - x) ** 2 + (C.z[i] - z) ** 2; if (d < b) { b = d; k = i; } } brook.near = Math.max(0, 1 - Math.sqrt(b) / 46) ** 2; brook.x = C.x[k]; brook.z = C.z[k]; if (C.fall) { const f = Math.max(0, 1 - Math.hypot(C.fall.x - x, C.fall.z - z) / 85) ** 1.4; if (f > brook.near * 0.5) { brook.near = Math.max(f, brook.near); brook.x = C.fall.x; brook.z = C.fall.z; } } return brook; }, // the waterfall carries farther than the creek
-    forestAt: (x, z) => { const zn = layout.zoneAt(x, z); return zn === 'clearing' || zn?.name === 'clearing' ? 0.3 : 0.85; },
-    placeName: (x, z) => { const r = layout.nearestRoad(x, z); return r && (r.dist ?? r.edge ?? 0) < 12 ? r.road?.name?.replace(/^Gabelung.*/, 'Old Fork') : null; },
+    creekNear(x, z) { if (endless.on) { brook.near = 0; return brook; } let b = 1e9, k = 0; for (let i = 0; i < C.n; i += 4) { const d = (C.x[i] - x) ** 2 + (C.z[i] - z) ** 2; if (d < b) { b = d; k = i; } } brook.near = Math.max(0, 1 - Math.sqrt(b) / 46) ** 2; brook.x = C.x[k]; brook.z = C.z[k]; if (C.fall) { const f = Math.max(0, 1 - Math.hypot(C.fall.x - x, C.fall.z - z) / 85) ** 1.4; if (f > brook.near * 0.5) { brook.near = Math.max(f, brook.near); brook.x = C.fall.x; brook.z = C.fall.z; } } return brook; }, // the waterfall carries farther than the creek
+    forestAt: (x, z) => { if (endless.on) return 0.85; const zn = layout.zoneAt(x, z); return zn === 'clearing' || zn?.name === 'clearing' ? 0.3 : 0.85; },
+    placeName: (x, z) => { if (endless.on) return null; const r = layout.nearestRoad(x, z); return r && (r.dist ?? r.edge ?? 0) < 12 ? r.road?.name?.replace(/^Gabelung.*/, 'Old Fork') : null; },
   };
   return world;
 }
