@@ -7,6 +7,7 @@
 //   vehicle.state                            see createState() below, interpolated for rendering
 //   vehicle.isStuck, vehicle.recover()       recover() puts the car back on the last good spot of its track
 //   vehicle.aids                             { traction, stability, countersteer, abs } each 0..1
+//   vehicle.load(spec, tune)                 becomes another car, the state object stays the same. Call reset() afterwards
 //
 // world = {
 //   heightAt(x, z) -> y,   normalAt(x, z, out) fills out[0..2] with the unit normal,
@@ -67,6 +68,7 @@ const createState = () => ({
   speed: 0,                    // m/s, signed along the car
   rpm: 0, gear: 1, throttle: 0, brake: 0, handbrake: 0, steer: 0, // pedals as the car sees them, steer = mean road wheel angle
   engineLoad: 0,               // -1 overrun .. 1 full torque
+  boost: 0,                    // pressure of the turbos, 0..1
   shifting: 0,                 // 1 during an upshift, -1 during a downshift with blip
   limiter: false, reversing: false, braking: false, tractionCut: 0,
   wheels: [FL, FR, RL, RR].map(() => ({
@@ -84,13 +86,17 @@ const createState = () => ({
 });
 
 export function createVehicle({ spec, world, tune = TUNE }) {
-  const H = tune.substep, sus = tune.suspension, ty = tune.tyre, aidsT = tune.aids, g = tune.gravity;
-  const cgY = spec.cgHeight, cgZ = (spec.frontWeight - 0.5) * spec.wheelbase;
-  const body = new RigidBody(spec.mass, tune.body.inertia);
-  const wheels = [FL, FR, RL, RR].map(i => new Wheel(i, spec, tune));
-  const steering = new Steering(tune, spec.wheelbase);
-  const drive = new Drivetrain(tune, wheels[RL].reachRadius);
-  const contacts = new Contacts(tune, spec, body, world);
+  let H, sus, ty, aidsT, g, cgY, cgZ, body, wheels, steering, drive, contacts;
+  function load(newSpec, newTune = TUNE) {
+    spec = newSpec; tune = newTune; H = tune.substep; sus = tune.suspension; ty = tune.tyre; aidsT = tune.aids; g = tune.gravity;
+    cgY = spec.cgHeight; cgZ = (spec.frontWeight - 0.5) * spec.wheelbase;
+    body = new RigidBody(spec.mass, tune.body.inertia);
+    wheels = [FL, FR, RL, RR].map(i => new Wheel(i, spec, tune));
+    steering = new Steering(tune, spec.wheelbase);
+    drive = new Drivetrain(tune, wheels[RL].reachRadius);
+    contacts = new Contacts(tune, spec, body, world);
+  }
+  load(spec, tune);
   const aids = { traction: 1, stability: 1, countersteer: 1, abs: 1 };
   const state = createState();
 
@@ -199,7 +205,7 @@ export function createVehicle({ spec, world, tune = TUNE }) {
       const sensitivity = clamp(1 - ty.loadSensitivity * (load / w.staticLoad - 1), 0.72, 1.08);
       const peak = ty.mu * (w.front ? 1 : ty.muRear) * w.grip * sensitivity * load;
       tyreForces(w.slipLong + calm * slideLong, w.slipLat - calm * vLat, peak, w.peakLong, w.peakLat, w.slide, ty.falloff);
-      w.forceLong = tyreOut[FX] * (w.front || tyreOut[FX] * roll < 0 ? 1 : ty.driveBite); w.forceLat = tyreOut[FY]; w.use = tyreOut[USE];
+      w.forceLong = tyreOut[FX] * ((w.front && !drive.front) || tyreOut[FX] * roll < 0 ? 1 : ty.driveBite); w.forceLat = tyreOut[FY]; w.use = tyreOut[USE];
       w.slipSlope = tyreOut[DFX] * w.radius * (h * kx + calm);
       w.slideSpeed = Math.sqrt(slideLong * slideLong + vLat * vLat);
       w.driveSlip = slideLong / Math.max(ref, 6);
@@ -286,7 +292,7 @@ export function createVehicle({ spec, world, tune = TUNE }) {
     // Straight ahead traction control keeps the rear tyres below their peak. Steering in on the throttle loosens it, a slide opens it.
     const turn = steering.input * steering.input, fast = clamp((m.forward - aidsT.tractionTurnSpeed[0]) / (aidsT.tractionTurnSpeed[1] - aidsT.tractionTurnSpeed[0]), 0, 1);
     m.tractionLimit = lerp(lerp(aidsT.tractionStraight, lerp(aidsT.tractionTurn[0], aidsT.tractionTurn[1], fast), turn), aidsT.tractionDrift, m.slide);
-    drive.solve(h, wheels[RL], wheels[RR], steering.hand, m, aids);
+    drive.solve(h, wheels, steering.hand, m, aids);
     const brakes = tune.brakes, still = Math.abs(m.forward) < 0.35 && steering.throttle < 0.02;
     const pedal = Math.max(steering.brake, still ? brakes.hold : 0); // holds the car on slopes
     // Starting off uphill: until the clutch pulls, no wheel may roll against the gear.
@@ -294,7 +300,7 @@ export function createVehicle({ spec, world, tune = TUNE }) {
     const ease = 1 - brakes.absTurn * Math.abs(steering.input); // brakes ease off while turning, so the front can still steer
     for (let i = 0; i < 4; i++) {
       const w = wheels[i], abs = aids.abs > 0 && Math.abs(m.forward) > 1.5 ? brakes.absSlip[w.axle] * ease : 1e3;
-      if (w.front) w.omega -= h * w.forceLong * w.radius / (w.inertia + h * w.radius * w.slipSlope);
+      if (w.front && !drive.front) w.omega -= h * w.forceLong * w.radius / (w.inertia + h * w.radius * w.slipSlope);
       const press = starting && w.omega * dir < 0 ? Math.max(pedal, brakes.hold) : pedal;
       drive.brakeWheel(h, w, press * (w.front ? brakes.front : brakes.rear), abs, brakes.absBand, w.front ? 0 : steering.hand * brakes.hand);
       w.omega = clamp(w.omega, -400, 400);
@@ -361,7 +367,7 @@ export function createVehicle({ spec, world, tune = TUNE }) {
     s.angVel[0] = b.wx; s.angVel[1] = b.wy; s.angVel[2] = b.wz;
     s.speed = m.forward; s.rpm = drive.rpm; s.gear = drive.gear;
     s.throttle = steering.throttle; s.brake = steering.brake; s.handbrake = steering.hand; s.steer = steering.angle;
-    s.engineLoad = drive.load; s.shifting = drive.shiftTimer > 0 ? drive.shiftDir : 0; s.limiter = drive.cut > 0;
+    s.engineLoad = drive.load; s.boost = drive.boost; s.shifting = drive.shiftTimer > 0 ? drive.shiftDir : 0; s.limiter = drive.cut > 0;
     s.reversing = drive.gear < 0; s.braking = steering.brake > 0.05; s.tractionCut = drive.traction;
     s.accelG[0] = m.accLat; s.accelG[1] = m.accLong;
     s.driftAngle = m.drift; s.airborne = m.airTime > 0.06; s.airTime = m.airTime;
@@ -380,7 +386,7 @@ export function createVehicle({ spec, world, tune = TUNE }) {
   }
 
   const vehicle = {
-    state, aids, isStuck: false,
+    state, aids, isStuck: false, load,
 
     reset(x, z, heading = 0, speed = 0) {
       const sin = Math.sin(heading), cos = Math.cos(heading), b = body, at = (lx, lz) => world.heightAt(x + cos * lx + sin * lz, z - sin * lx + cos * lz);

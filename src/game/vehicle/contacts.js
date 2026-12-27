@@ -5,29 +5,28 @@
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const MAX = 7, CORNER = 0.55;
 
-// Probe circles [x, z, r] in car space: the four corner arcs of the outline and three across the middle. Each asks a bit wider than
-// the body, so that together they see everything around it. The nearest obstacle point of each probe is then tested against the outline.
-const PROBES = [[0.44, 1.81, 0.55], [-0.44, 1.81, 0.55], [0.44, -1.75, 0.55], [-0.44, -1.75, 0.55], [0, 0.95, 0.99], [0, 0, 0.99], [0, -0.95, 0.99]];
 const WIDER = 0.2;
 
 export class Contacts {
   constructor(tune, spec, body, world) {
     this.t = tune.collision; this.body = body; this.world = world;
     this.half = spec.width / 2 - CORNER; this.front = spec.noseZ - CORNER; this.rear = spec.tailZ + CORNER;
-    this.reach = Math.hypot(spec.width / 2, spec.noseZ);
+    this.reach = Math.hypot(spec.width / 2, Math.max(spec.noseZ, -spec.tailZ - 0.06));
+    // Probe circles [x, z, r] in car space: the four corner arcs of the outline and three across the middle. Each asks a bit wider than
+    // the body, so that together they see everything around it. The nearest obstacle point of each probe is then tested against the outline.
+    const { half, front, rear } = this, wide = spec.width / 2, mid = 0.204 * spec.length;
+    this.probes = [[half, front, CORNER], [-half, front, CORNER], [half, rear, CORNER], [-half, rear, CORNER], [0, mid, wide], [0, 0, wide], [0, -mid, wide]];
     this.cgY = spec.cgHeight; this.cgZ = (spec.frontWeight - 0.5) * spec.wheelbase;
     this.out = { nx: 0, nz: 0, depth: 0, top: Infinity };
     this.count = 0;
     this.nx = new Float64Array(MAX); this.nz = new Float64Array(MAX); this.gap = new Float64Array(MAX);
     this.rx = new Float64Array(MAX); this.rz = new Float64Array(MAX);
     // Points of the shell that can touch the ground: floor pan, nose, tail, windscreen edge and the two humps.
-    const floor = spec.groundClearance, top = spec.height;
+    const floor = spec.groundClearance, top = spec.height, X = spec.width / 1.98, Y = top / 1.16, N = spec.noseZ / 2.36, T = spec.tailZ / -2.30;
     this.points = Float64Array.from([
-      0.80, floor + 0.05, 2.18, -0.80, floor + 0.05, 2.18, 0.82, floor + 0.08, -2.12, -0.82, floor + 0.08, -2.12,
-      0.90, floor, 0, -0.90, floor, 0,
-      0.95, 0.62, 1.3, -0.95, 0.62, 1.3, 0.96, 0.72, -1.3, -0.96, 0.72, -1.3,
-      0.55, 0.86, 0.5, -0.55, 0.86, 0.5, 0.42, top, -0.7, -0.42, top, -0.7,
-    ]);
+      0.80 * X, floor + 0.05, 2.18 * N, 0.82 * X, floor + 0.08, -2.12 * T, 0.90 * X, floor, 0,
+      0.95 * X, 0.62 * Y, 1.3 * N, 0.96 * X, 0.72 * Y, -1.3 * T, 0.55 * X, 0.86 * Y, 0.5 * N, 0.42 * X, top, -0.7 * T,
+    ].flatMap((v, i, all) => (i % 3 ? [] : [v, all[i + 1], all[i + 2], -v, all[i + 1], all[i + 2]])));
     this.normal = [0, 1, 0];
     this.touching = 0.0;      // seconds since the last obstacle contact, counts up
     this.hit = 0.0;           // strongest velocity change of this frame, m/s
@@ -56,8 +55,8 @@ export class Contacts {
     const lx = fz, lz = -fx;
     // Ground projection of the car origin (the reference point sits above it, offset along Z).
     const ox = b.px - fx * this.cgZ, oz = b.pz - fz * this.cgZ;
-    for (let i = 0; i < PROBES.length; i++) {
-      const p = PROBES[i], x = ox + lx * p[0] + fx * p[1], z = oz + lz * p[0] + fz * p[1], r = p[2] + WIDER + margin;
+    for (let i = 0; i < this.probes.length; i++) {
+      const p = this.probes[i], x = ox + lx * p[0] + fx * p[1], z = oz + lz * p[0] + fz * p[1], r = p[2] + WIDER + margin;
       out.top = Infinity;
       const hit = this.world.collide(x, z, r, out);
       if (!hit || hit.top < b.py - 0.15) continue;

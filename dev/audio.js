@@ -3,6 +3,7 @@ import { createAudio } from '../src/audio/index.js';
 import { buildGraph } from '../src/audio/graph.js';
 import { Host } from '../src/audio/dsp/core.js';
 import { SCENARIOS, timeline } from './audio-scenarios.js';
+import { VOICES } from '../src/audio/voices.js';
 
 const $ = id => document.getElementById(id), audio = createAudio(), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const RATIO = [0, 3.08, 2.19, 1.63, 1.29, 1.03, 0.84, 0.69], rpmAt = (v, g) => v / 0.36 * RATIO[g] * 4.44 * 9.549;
@@ -13,6 +14,7 @@ const slider = (name, get, set, max = 1) => { const l = document.createElement('
 slider('Gesamt', 1, v => audio.setMaster(v)); for (const [k, n] of [['engine', 'Motor'], ['world', 'Umgebung'], ['music', 'Musik'], ['ui', 'Signale']]) slider(n, 1, v => audio.setMix({ [k]: v }));
 for (const [k, n] of [['forest', 'Wald'], ['wind', 'Wind'], ['rain', 'Regen'], ['water', 'Bach']]) slider(n, car[k], v => { car[k] = v; });
 const pick = (items, set) => { const s = document.createElement('select'); for (const [v, n] of items) s.add(new Option(n, v)); s.onchange = () => { set(s.value); s.blur(); }; $('picks').append(s); };
+pick(Object.keys(VOICES).map(id => [id, 'Motor: ' + id]), v => audio.setCar(v));
 pick([['chase', 'Verfolgerkamera'], ['cockpit', 'Cockpit'], ['cinematic', 'Kino']], v => { car.cameraMode = v; });
 pick([['dirt', 'Erde'], ['gravel', 'Kies'], ['litter', 'Laub'], ['grass', 'Gras'], ['wood', 'Holzbrücke'], ['asphalt', 'Asphalt'], ['mud', 'Matsch'], ['water', 'Furt']], v => { for (const w of car.wheels) w.surface = v; });
 pick([['overcast', 'Bedeckt'], ['golden', 'Goldene Stunde'], ['mist', 'Morgennebel'], ['rain', 'Regen'], ['moon', 'Mondnacht']], v => { car.condition = v; });
@@ -35,8 +37,8 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Exact render of the whole browser graph. Returns interleaved 32 bit float samples as base64, plus the time it took.
-window.__render = async (name, { fallback = false } = {}) => {
-  const sc = SCENARIOS[name], rate = 48000, ctx = new OfflineAudioContext(2, Math.round(sc.seconds * rate), rate), g = await buildGraph(ctx, { timeline: timeline(name), forceFallback: fallback }), t0 = performance.now(), out = await ctx.startRendering();
+window.__render = async (name, { fallback = false, car = 'hayate' } = {}) => {
+  const sc = SCENARIOS[name], rate = 48000, ctx = new OfflineAudioContext(2, Math.round(sc.seconds * rate), rate), g = await buildGraph(ctx, { timeline: [[0, { type: 'car', voice: VOICES[car] }], ...timeline(name)], forceFallback: fallback }), t0 = performance.now(), out = await ctx.startRendering();
   const ms = performance.now() - t0, L = out.getChannelData(0), R = out.getChannelData(1), d = new Float32Array(L.length * 2); for (let i = 0; i < L.length; i++) { d[2 * i] = L[i]; d[2 * i + 1] = R[i]; } const u = new Uint8Array(d.buffer); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return { kind: g.kind, ms, seconds: sc.seconds, data: btoa(s) };
 };
 // CPU cost of the sound program in this browser. Tiny slices are timed, the lower quarter was not interrupted by other processes.

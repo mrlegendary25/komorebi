@@ -1,6 +1,10 @@
 // Driving scenarios for the vehicle physics. Used by the node test (dev/physics-test.mjs) and by the plot page (dev/physics.html).
-import { createVehicle, createObstacles, SURFACES } from '../src/game/vehicle.js';
-import { CAR } from '../src/assets/car/spec.js';
+import { createVehicle as create, createObstacles, SURFACES } from '../src/game/vehicle.js';
+import { tuneFor } from '../src/game/vehicle/cars.js';
+import { CAR as HAYATE } from '../src/assets/car/spec.js';
+
+// CAR=suzume node dev/physics-test.mjs drives another car. The bands of the test are meant for the Hayate, other cars miss some of them by nature.
+const id = globalThis.process?.env?.CAR, CAR = id && id !== 'hayate' ? (await import(`../src/assets/car/models/${id}/spec.js`)).SPEC : HAYATE, createVehicle = o => create({ tune: tuneFor(o.spec), ...o });
 import { noise2, rng } from '../src/core/rng.js';
 
 export const KMH = 3.6, DEG = 180 / Math.PI, FRAME = 1 / 60;

@@ -11,6 +11,7 @@ export function hostDsp(lib, Engine, World, Music, Signals) {
     }
     message(m) {
       if (m.type === 'state') { const s = m.s; this.paused = !!s.paused; this.throttle = +s.throttle || 0; this.rpm = +s.rpm || 0; this.seen = true; this.stale = 0; this.night = s.condition === 'moon'; if (!this.paused) this.engine.set(s); this.world.set(this.paused ? { ...s, speed: 0, impact: 0, wheels: null } : s); }
+      else if (m.type === 'car') this.engine.become(m.voice);
       else if (m.type === 'mix') { for (const k of BUS) if (m.mix[k] != null) this.mix[k] = clamp(+m.mix[k] || 0, 0, 2); }
       else if (m.type === 'play') this.music.play(this.night && /roam|free|drive/.test(m.mood) ? 'night' : m.mood); else if (m.type === 'stop') this.music.stop();
       else if (m.type === 'shot') {

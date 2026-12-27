@@ -10,11 +10,12 @@
  *   audio.setMix({ engine, world, music, ui })   0..1 each, missing keys stay
  *   audio.update(dt, s)             every frame, also in menus if the forest should be heard. The object can be reused
  *   audio.oneShot(name, amount?)    shift impact gravelHit checkpoint finish medal uiMove uiSelect uiBack lantern shutter countdown go, plus ignition
+ *   audio.setCar(id)                another engine (see voices.js). The next revs start it with the starter motor
  *   audio.music.play(mood)          'menu' | 'roam' | 'night' | 'result'
  *   audio.music.stop()
  *   audio.state                     'off' | 'running' | 'suspended' | 'unavailable', audio.kind 'worklet' | 'script'
  *
- * s: { rpm, throttle 0..1, gear (-1 R, 0 N, 1..), speed m/s, impact m/s (velocity change of this frame), impactKind 'solid' | 'ground',
+ * s: { rpm, throttle 0..1, boost 0..1 (turbo), gear (-1 R, 0 N, 1..), speed m/s, impact m/s (velocity change of this frame), impactKind 'solid' | 'ground',
  *      wheels: [{ slipping 0..1, slideSpeed m/s, surface, load, contact }] in the order FL FR RL RR,
  *      cameraMode 'chase' | 'cockpit' | 'cinematic', forest 0..1, rain 0..1, wind 0..1, paused,
  *      condition 'overcast' | 'golden' | 'mist' | 'rain' | 'moon' (which animals are awake), water 0..1 (closeness of the creek), waterPan -1..1 }
@@ -22,20 +23,21 @@
  * Gear changes, afterfire, landing thumps and crashes come from the state by themselves. oneShot('shift') only adds the paddle and gearbox click.
  */
 import { buildGraph, prepareImpulses } from './graph.js';
+import { VOICES } from './voices.js';
 
 // 35 ms of buffer: too short to notice, long enough to survive a busy frame.
 const RATE = 48000, curve = v => Math.pow(Math.min(1, Math.max(0, +v || 0)), 1.2);
-const NUMBERS = ['rpm', 'throttle', 'gear', 'speed', 'forest', 'rain', 'wind', 'water', 'waterPan'];
+const NUMBERS = ['rpm', 'throttle', 'boost', 'gear', 'speed', 'forest', 'rain', 'wind', 'water', 'waterPan'];
 
 export function createAudio() {
   const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
-  let ctx = null, graph = null, starting = null, wanted = false, volume = 1, mood = null, since = 1, hit = 0, hitKind = '';
+  let ctx = null, graph = null, starting = null, wanted = false, volume = 1, mood = null, voice = VOICES.hayate, since = 1, hit = 0, hitKind = '';
   const mix = { engine: 1, world: 1, music: 1, ui: 1 }, packet = { wheels: [0, 1, 2, 3].map(() => ({})) };
   const send = m => graph?.post(m);
 
   async function start() {
     ctx = new Context({ sampleRate: RATE, latencyHint: 0.035 }); ctx.resume(); // still inside the gesture. Not awaited: without a gesture this promise stays open until unlock()
-    graph = await buildGraph(ctx); graph.setVolume(curve(volume)); send({ type: 'mix', mix }); if (mood) send({ type: 'play', mood });
+    graph = await buildGraph(ctx); graph.setVolume(curve(volume)); send({ type: 'mix', mix }); send({ type: 'car', voice }); if (mood) send({ type: 'play', mood });
   }
   // A hidden tab gets no frames, so the engine would hang on its last note.
   const onVisibility = () => { if (!ctx || !wanted) return; if (document.hidden) ctx.suspend(); else ctx.resume(); };
@@ -55,6 +57,7 @@ export function createAudio() {
       try { starting ||= start(); await starting; if (ctx.state !== 'running' && !globalThis.document?.hidden) ctx.resume(); } catch (e) { console.warn('Sound not available:', e.message); starting = null; graph = null; ctx?.close?.(); ctx = null; }
     },
     suspend() { wanted = false; return ctx?.suspend(); },
+    setCar(id) { voice = VOICES[id] || VOICES.hayate; send({ type: 'car', voice }); },
     setMaster(v) { volume = v; graph?.setVolume(curve(v)); },
     setMix(m) { const out = {}; for (const k in mix) if (m[k] != null) mix[k] = out[k] = curve(m[k]); send({ type: 'mix', mix: out }); },
     update(dt, s) {

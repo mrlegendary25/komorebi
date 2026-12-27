@@ -185,7 +185,7 @@ scenario('wall', () => {
       if (!touch && s.impact > 0) { touch = t; v0 = kmh / KMH; }
       i.throttle = touch && t > touch + 1 ? 1 : 0; i.steer = touch && t > touch + 1 ? -1 : 0;
       if (touch && t < touch + 1) v1 = s.speed;
-      deepest = Math.max(deepest, s.pos[0] + 0.99 - edge);
+      deepest = Math.max(deepest, s.pos[0] + P.CAR.width / 2 - edge);
       if (touch && !free && s.pos[0] < edge - 3) free = t - touch - 1;
       return !free;
     } });
@@ -250,7 +250,7 @@ scenario('cost', () => {
 // Distance between a trunk and the rounded outline of the car, negative = overlap.
 function outlineGap(s, o) {
   const h = P.headingOf(s), dx = o.x - s.pos[0], dz = o.z - s.pos[2], u = dx * Math.cos(h) - dz * Math.sin(h), v = dx * Math.sin(h) + dz * Math.cos(h), c = 0.55;
-  const qu = Math.max(-0.99 + c, Math.min(0.99 - c, u)), qv = Math.max(-2.3 + c, Math.min(2.36 - c, v));
+  const { width, noseZ, tailZ } = P.CAR, qu = Math.max(-width / 2 + c, Math.min(width / 2 - c, u)), qv = Math.max(tailZ + c, Math.min(noseZ - c, v));
   return Math.hypot(u - qu, v - qv) - c - o.r;
 }
 

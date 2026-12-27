@@ -1,4 +1,5 @@
-// V12, clutch, 7-speed gearbox, limited slip differential and brakes.
+// Engine, clutch, gearbox, limited slip differentials and brakes. The rear axle is always driven, the front axle takes the share `gearbox.front`.
+// With `gearbox.vector` that share follows the load on the wheels. An electric car (engine.electric) has one gear and no clutch: its motors pull from standstill.
 // Clutch, differential and brakes are friction constraints: each step computes the torque that would remove the speed
 // difference completely and limits it to what the part can carry. That stays stable at any stiffness.
 
@@ -10,19 +11,22 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t
 export class Drivetrain {
   constructor(tune, wheelRadius) {
     this.e = tune.engine; this.g = tune.gearbox; this.tractionBand = tune.aids.tractionBand; this.radius = wheelRadius;
-    this.table = new Float64Array(96); // torque every 100 rpm
-    const c = tune.engine.curve;
+    this.front = tune.gearbox.front || 0; this.electric = !!tune.engine.electric;
+    const c = tune.engine.curve, step = this.step = Math.max(100, Math.ceil((tune.engine.redline + 1000) / 9500) * 100);
+    this.table = new Float64Array(96); // torque in even steps of rpm
     for (let i = 0; i < 96; i++) {
-      let k = 0; while (k < c.length - 2 && c[k + 1][0] <= i * 100) k++;
-      this.table[i] = lerp(c[k][1], c[k + 1][1], clamp((i * 100 - c[k][0]) / (c[k + 1][0] - c[k][0]), 0, 1));
+      let k = 0; while (k < c.length - 2 && c[k + 1][0] <= i * step) k++;
+      this.table[i] = lerp(c[k][1], c[k + 1][1], clamp((i * step - c[k][0]) / (c[k + 1][0] - c[k][0]), 0, 1));
     }
+    this.most = Math.max(...this.table) * tune.engine.efficiency; this.least = tune.engine.friction + tune.engine.frictionPerRpm * tune.engine.redline; // for the sound
+    this.close = Math.max(300, 1.6 * this.most / tune.engine.inertia * tune.substep * RPM); // rpm between crank and wheels that still counts as closed: a strong engine gains that much in one step
     this.reset(0);
   }
 
   reset(speed) {
     this.roadSpeed = speed;
     this.gear = 1;                     // -1 reverse, 0 neutral, 1..7
-    while (this.gear < this.g.ratios.length && this.rpmAt(speed, this.gear) > 6000) this.gear++;
+    while (this.gear < this.g.ratios.length && this.rpmAt(speed, this.gear) > 0.706 * this.e.redline) this.gear++;
     this.omega = Math.max(this.e.idle, this.rpmAt(speed, this.gear)) / RPM; // crank speed, rad/s
     this.shiftTimer = 0.0; this.shiftDir = 0; this.hold = 0.0; this.manualHold = 0.0;
     this.cut = 0.0;                    // rev limiter cut time left
@@ -32,8 +36,10 @@ export class Drivetrain {
     this.reverseWait = 0.0;
     this.drive = 0.0; this.brake = 0.0; // pedal positions after the reverse logic
     this.load = 0.0;                   // engine torque share for sound, -1..1
+    this.boost = 0.0;                  // pressure of the turbos, 0..1
     this.traction = 0.0;               // share of throttle taken away by traction control
     this.locked = true;                // clutch without slip
+    this.cap = 0.1; this.G = 0.1; this.h = 0.1; this.open = 1.0; // for couple()
     this.wasUp = false; this.wasDown = false;
   }
 
@@ -100,27 +106,31 @@ export class Drivetrain {
     if ((wanted || forced) && this.brake < 0.1 && this.gear < g.ratios.length) { this.shift(1); this.settled = 0; this.limited = 0; }
     // Down once the wheels turn slowly enough, but never straight after an upshift unless the driver brakes.
     else if (this.gear > 1 && lerp(road, Math.max(road, rpm), slide) < downAt && (this.settled > 1 || this.brake > 0.1)) {
-      if (this.rpmAt(speed, this.gear - 1) < lerp(5200, 7300, this.sporty)) this.shift(-1);
+      if (this.rpmAt(speed, this.gear - 1) < lerp(0.612, 0.859, this.sporty) * this.e.redline) this.shift(-1);
     }
   }
 
   engineTorque(throttle) {
-    const e = this.e, rpm = this.rpm, i = clamp(rpm / 100, 0, 94.99), k = i | 0;
-    const full = lerp(this.table[k], this.table[k + 1], i - k) * e.efficiency;
-    const drag = e.friction + e.frictionPerRpm * rpm;
+    const e = this.e, rpm = this.rpm, i = clamp(rpm / this.step, 0, 94.99), k = i | 0;
+    let full = lerp(this.table[k], this.table[k + 1], i - k) * e.efficiency; if (e.turbo) full *= 1 - e.turbo.share * (1 - this.boost);
+    const drag = (e.friction + e.frictionPerRpm * rpm) * (this.electric ? clamp(rpm / 400, -1, 1) : 1); // motors brake, but they never push backwards
     // The first bit of pedal cancels the engine drag, so a trigger has no dead travel.
     let torque = full * throttle - drag * clamp(1 - throttle / e.dragPedal, 0, 1);
     if (rpm < e.idle && throttle < 0.3) torque += (e.idle - rpm) * 0.9 + drag;
     return torque;
   }
 
-  // Updates crank and wheel speeds. rl, rr are the driven wheels.
-  solve(h, rl, rr, handbrake, motion, aids) {
-    const tractionAid = aids.traction, e = this.e, g = this.g, G = this.ratio(this.gear), dir = this.gear < 0 ? -1 : 1;
-    const wheelRpm = 0.5 * (rl.omega + rr.omega) * G * RPM;
+  // Updates crank and wheel speeds.
+  solve(h, wheels, handbrake, motion, aids) {
+    if (this.g.front) { // vector: motors on both axles, the torque goes where the weight is. In a slide the rear axle gets more of it, otherwise four driven wheels would pull every drift straight
+      const f = wheels[0].load + wheels[1].load, all = f + wheels[2].load + wheels[3].load, base = this.g.vector && all > 100 ? clamp(f / all, 0.15, 0.62) : this.g.front, swing = clamp(Math.abs(motion.drift) / 0.21, 0, 1) * this.g.loose;
+      this.front += (Math.max(0.02, base * (1 - swing)) - this.front) * Math.min(1, h * 25); this.open = 1 - swing;
+    }
+    const tractionAid = aids.traction, e = this.e, g = this.g, G = this.ratio(this.gear), dir = this.gear < 0 ? -1 : 1, F = this.front, fl = wheels[0], fr = wheels[1], rl = wheels[2], rr = wheels[3];
+    const wheelRpm = (0.5 * (1 - F) * (rl.omega + rr.omega) + 0.5 * F * (fl.omega + fr.omega)) * G * RPM;
 
     // Traction control works on the driven wheel with more slip. Below 6 m/s it looks at the slip speed, a ratio means nothing there.
-    const slip = Math.max(dir * rl.driveSlip / rl.peakLong, dir * rr.driveSlip / rr.peakLong);
+    let slip = Math.max(dir * rl.driveSlip / rl.peakLong, dir * rr.driveSlip / rr.peakLong); if (F) slip = Math.max(slip, dir * fl.driveSlip / fl.peakLong, dir * fr.driveSlip / fr.peakLong);
     const over = clamp((slip - motion.tractionLimit) / this.tractionBand, 0, 0.92) * tractionAid;
     this.traction += (over - this.traction) * h / (h + (over > this.traction ? 0.012 : 0.05));
     // While the clutch still slips it is the clutch that gives way, and the engine holds its launch revs.
@@ -134,35 +144,55 @@ export class Drivetrain {
     let torque = this.engineTorque(throttle);
     // Engine drag control: no locked rear axle from lifting on loose ground.
     if (torque < 0) torque *= 1 - clamp((-slip - 0.35) / 0.5, 0, 1) * tractionAid;
-    this.load += ((torque > 0 ? torque / 630 : torque / 130) - this.load) * Math.min(1, h * 40);
+    this.load += ((torque > 0 ? torque / this.most * 0.96 : torque / this.least * 1.024) - this.load) * Math.min(1, h * 40);
+    if (e.turbo) { const want = clamp((this.locked ? throttle : this.drive) * 1.15 - 0.1, 0, 1) * smooth(e.turbo.from, e.turbo.full, this.rpm); this.boost += (want - this.boost) * h / (h + (want > this.boost ? e.turbo.lag : e.turbo.fall ?? 0.12)); }
 
     if (shifting) {
       // Rev match: the crank runs to the speed of the new gear while the clutch is open.
       const target = clamp(wheelRpm, e.idle, e.redline) / RPM;
       this.omega += (target - this.omega) * h / (h + 0.026);
-    } else this.omega = clamp(this.omega + h * torque / e.inertia, 300 / RPM, (e.redline + 250) / RPM);
+    } else this.omega = clamp(this.omega + h * torque / e.inertia, (this.electric ? -3000 : 300) / RPM, (e.redline + 250) / RPM);
+    const free = handbrake > 0.3; if (this.electric) { this.locked = true; this.cap = 1e6; this.G = G; this.h = h; this.couple(wheels, free); return; } // no clutch: the rotor turns with the wheels, from standstill on
 
     // Clutch capacity: full once both sides turn together, slipping when starting off, open for shifts, handbrake and a stop.
     let cap = 0;
     this.locked = true;
     if (!shifting && handbrake < 0.3 && G !== 0) {
       const rolling = smooth(e.idle, e.idle * 1.5, wheelRpm);
-      if (rolling > 0 && Math.abs(this.rpm - wheelRpm) < 300) cap = g.clutchTorque * rolling;
+      if (rolling > 0 && Math.abs(this.rpm - wheelRpm) < this.close) cap = g.clutchTorque * rolling;
       else {
         this.locked = false;
-        cap = this.drive > 0.02 ? g.launchTorque * smooth(e.idle + 60, g.launchRpm + 400, this.rpm) * (1 - this.traction) : 380 * rolling;
+        cap = this.drive > 0.02 ? g.launchTorque * smooth(g.bite ?? e.idle + 60, g.launchRpm + 400, this.rpm) * (1 - this.traction) : 380 * rolling;
       }
     }
+    this.cap = cap; this.G = G; this.h = h; this.couple(wheels, free);
+  }
+
+  /** Joins crank and wheels by a clutch that can carry `cap` Nm. The centre differential gives the front axle its share, every axle has its own limited slip.
+   *  free: the handbrake opens the centre differential, so that the front wheels keep rolling. */
+  couple(wheels, free) {
+    const h = this.h, G = this.G, cap = this.cap, g = this.g, // fields instead of arguments: a call would pack every number into an object of its own
+       inertia = this.e.inertia, F = this.front, S = 1 - F, fl = wheels[0], fr = wheels[1], rl = wheels[2], rr = wheels[3];
     const il = rl.inertia + h * rl.radius * rl.slipSlope, ir = rr.inertia + h * rr.radius * rr.slipSlope;
-    let wl = rl.omega - h * rl.forceLong * rl.radius / il, wr = rr.omega - h * rr.forceLong * rr.radius / ir;
+    let wl = rl.omega - h * rl.forceLong * rl.radius / il, wr = rr.omega - h * rr.forceLong * rr.radius / ir, jl = 1, jr = 1, vl = 0, vr = 0;
+    let turn = 0.5 * S * (wl + wr), ease = 0.25 * S * S * (1 / il + 1 / ir);
+    if (F) {
+      jl = fl.inertia + h * fl.radius * fl.slipSlope; jr = fr.inertia + h * fr.radius * fr.slipSlope; vl = fl.omega - h * fl.forceLong * fl.radius / jl; vr = fr.omega - h * fr.forceLong * fr.radius / jr;
+      turn += 0.5 * F * (vl + vr); ease += 0.25 * F * F * (1 / jl + 1 / jr);
+    }
     let clutch = 0;
     if (cap > 0) {
-      const equal = (this.omega - G * 0.5 * (wl + wr)) / (h * (1 / e.inertia + 0.25 * G * G * (1 / il + 1 / ir)));
+      const equal = (this.omega - G * turn) / (h * (1 / inertia + G * G * ease));
       clutch = clamp(equal, -cap, cap);
-      this.omega -= h * clutch / e.inertia;
-      wl += 0.5 * h * clutch * G / il; wr += 0.5 * h * clutch * G / ir;
+      this.omega -= h * clutch / inertia;
+      const k = 0.5 * h * clutch * G; wl += S * k / il; wr += S * k / ir; vl += F * k / jl; vr += F * k / jr;
     }
-    const lock = g.diffPreload + g.diffLock * Math.abs(clutch * G);
+    const pull = Math.abs(clutch * G);
+    if (F) { // centre differential: a share of the torque locks both axles together
+      const most = free ? 0 : (g.centrePreload + g.centreLock * pull) * this.open, over = clamp((wl + wr - vl - vr) / (h * (1 / il + 1 / ir + 1 / jl + 1 / jr)), -0.5 * most, 0.5 * most); wl -= h * over / il; wr -= h * over / ir; vl += h * over / jl; vr += h * over / jr;
+      const lock = (g.diffPreload + g.diffLock * F * pull) * 0.6, across = clamp((vl - vr) / (h * (1 / jl + 1 / jr)), -lock, lock); fl.omega = vl - h * across / jl; fr.omega = vr + h * across / jr;
+    }
+    const lock = g.diffPreload + g.diffLock * S * pull;
     const across = clamp((wl - wr) / (h * (1 / il + 1 / ir)), -lock, lock);
     rl.omega = wl - h * across / il; rr.omega = wr + h * across / ir;
   }
