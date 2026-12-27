@@ -5,11 +5,11 @@
  *
  * store   { get(key), set(key, value) }  any persistent key value store, values are JSON. The interface reads and writes:
  *           settings    see SETTINGS in data.js (missing keys are filled with the defaults)
- *           garage      { paint: id, rim: id }        see PAINTS and RIMS in data.js
+ *           garage      { car: id, looks: { [car]: { paint: id, rim: id } } }     see readGarage in data.js
  *           conditions  id                            see CONDITIONS in data.js
  *           starts      number, picks the loading tip
  *         and only reads:
- *           bests       { [routeId]: { time: seconds, drift: points } }   written by the game after a run
+ *           bests       { [routeId]: { time: seconds, drift: points } }   written by the game after a run, one entry per car, see bestsKey in data.js
  *
  * ui.setScreen(name, data)   'loading' 'title' 'menu' 'routes' 'conditions' 'garage' 'settings' 'pause' 'result' 'photo', null = driving.
  *                            The data of each screen is described above its function in src/ui/screens/.
@@ -23,7 +23,7 @@
  *           lanterns  [{ id, x, z, found, hint }]   the pause screen shows the hint of the closest one that is not found yet
  * ui.setLantern(id)          marks one lantern as found on the map
  * ui.update(state)           every frame while driving. The object can be reused, nothing is kept.
- *           { speed m/s, rpm, rpmMax, redline, gear (-1 R, 0 N, 1..), x, z, heading (forward = (sin h, cos h)),
+ *           { speed m/s, rpm, rpmMax, redline, electric (one gear, shown as D), gear (-1 R, 0 N, 1..), x, z, heading (forward = (sin h, cos h)),
  *             time s, delta s | null, progress 0..1, checkpoint (index of the next one), countdown 3..0 | null (0 or the end shows "Go"), wrongWay,
  *             distance: metres driven on the endless lane, all drives together,
  *             drift: { score, chain, multiplier, hold 0..1 (time left to continue the chain) } }
@@ -42,7 +42,7 @@
  *   resume | restart | reset                from the pause or result screen. Answer with showHud(kind). reset = put the car back on the road
  *   quit        { to: 'menu' | 'routes' }   run is over, the interface has already moved on
  *   settings    { key, value, settings }    live, also while a slider is dragged
- *   garage      { paint, rim, changed }     live
+ *   garage      { car, looks, changed }     live, changed: 'car' | 'paint' | 'rim'
  *   conditions  { id }                      live preview of weather and light
  *   route       { id, preview: true }       a route has the focus
  *   photo       { open } | { hidden } | { key, value, photo } | { reset, photo }    on open: setScreen('photo', values), on close: setScreen('pause')
@@ -61,7 +61,7 @@ import { goBack } from './widgets.js';
 import { createNav } from './nav.js';
 import { createHud } from './hud.js';
 import { normalizeMap } from './map.js';
-import { SETTINGS, PAINTS, RIMS } from './data.js';
+import { SETTINGS, bestsKey, readGarage } from './data.js';
 import { loading, title, menu, pause } from './screens/start.js';
 import { routes, conditions } from './screens/route.js';
 import { garage } from './screens/garage.js';
@@ -85,7 +85,7 @@ export function createUI(root, { store, onAction = () => {} } = {}) {
   const turnHint = () => h('div.rotate', {}, icon(ICONS.rotate), h('p', {}, 'Turn your device sideways'), h('button', { type: 'button', tabindex: '-1', onclick: () => hold(false) }, 'To the pause menu'));
   const ui = h('div.ui');
   const saved = db.get('settings'); if (saved && !saved.version) { saved.version = 2; saved.quality = { medium: 'auto', high: 'medium', ultra: 'high' }[saved.quality] ?? saved.quality; } // the first version had four levels, and each of them drew less
-  const prefs = { ...SETTINGS, ...saved }, car = { paint: PAINTS[0].id, rim: RIMS[0].id, ...db.get('garage') };
+  const prefs = { ...SETTINGS, ...saved }, car = readGarage(db.get('garage'));
   setLanguage(prefs.language);
   let turn = turnHint();
   let map = normalizeMap({}), cur = null, name = null, hudKind = null, leaving = null;
@@ -117,6 +117,7 @@ export function createUI(root, { store, onAction = () => {} } = {}) {
   const ctx = {
     store: db, emit, send, settings: prefs, map: () => map, garage: () => car, input: () => nav.mode,
     info: () => info, nextLantern: () => hud.nearestLantern(),
+    bests: () => db.get(bestsKey(car.car)) || {},
     lanterns: () => ({ found: map.lanterns.filter(l => l.found).length, total: map.lanterns.length }),
     go(n, data) { const d = data || (n === 'pause' ? last.pause : undefined); setScreen(n, d); emit('screen', { name: n, data: d }); },
   };

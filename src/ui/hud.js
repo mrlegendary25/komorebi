@@ -91,7 +91,7 @@ export function createHud({ emit, settings, onPause }) {
       if (u !== units) { units = u; unit.data = u === 'mph' ? 'mph' : 'km/h'; kmh = -1; }
       const v = Math.round(Math.abs(s.speed) * (u === 'mph' ? 2.23694 : 3.6)) || 0;
       if (v !== kmh && second && (now - tShown > 60 || v === 0 || kmh < 0)) { tShown = now; kmh = v; num.data = v; }
-      const g = s.gear === 0 ? 'N' : s.gear < 0 ? 'R' : s.gear;
+      const g = s.gear === 0 ? 'N' : s.gear < 0 ? 'R' : s.electric ? 'D' : s.gear;
       if (g !== gearNow) { gearNow = g; gear.data = g; }
 
       const max = s.rpmMax || 9000, r = (s.redline || max * 0.9) / max;

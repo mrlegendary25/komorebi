@@ -14,9 +14,10 @@ const C = [0, 0, 0]; // colour of the puff that is being born
 
 export class WheelFx {
   constructor(spec) {
-    this.half = [spec.tyreWidthFront / 2, spec.tyreWidthRear / 2]; this.radius = [spec.wheelRadiusFront, spec.wheelRadiusRear];
+    this.half = [0, 0]; this.radius = [0, 0]; this.fit(spec);
     this.w = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: 0, on: false, dust: 0, clod: 0, fine: 0 }));
   }
+  fit(spec) { this.half[0] = spec.tyreWidthFront / 2; this.half[1] = spec.tyreWidthRear / 2; this.radius[0] = spec.wheelRadiusFront; this.radius[1] = spec.wheelRadiusRear; }
   reset() { for (const w of this.w) { w.on = false; w.dust = w.clod = w.fine = 0; } }
 
   /** out: { puffs, clods, crumbs, wheelP, wheelV }, wet 0..1 */

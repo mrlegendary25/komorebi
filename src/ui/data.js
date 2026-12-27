@@ -1,6 +1,9 @@
 // Everything the player can choose. The game imports these lists too, so ids and colours have one home.
 // Colours are sRGB hex. `flake` is the tint of the metallic flakes, `metal` how strong they show (0..1).
 
+import { CARS, carOf } from './cars.js';
+export { CARS, carOf, barsOf } from './cars.js';
+
 export const PAINTS = [
   { id: 'indigo', name: 'Indigo Blue', text: 'Deep dyed, like old workwear', srgb: '#1b2d4c', flake: '#5f82b8', metal: 0.5 },
   { id: 'tusche', name: 'Ink Black', text: 'Almost black, a cool grey in the light', srgb: '#101315', flake: '#4b5156', metal: 0.6 },
@@ -36,8 +39,21 @@ export const MODES = {
   drift: { name: 'Drift', text: 'Sideways through the leaves, points for angle and length' },
 };
 
-/** Car card in the garage. The numbers match src/game/vehicle/params.js. */
-export const MODEL = { name: 'Hayate V12', specs: [['Power', '740 hp'], ['Torque', '672 Nm'], ['Weight', '1,460 kg']] };
+/** Colours of one car: first the one it left the workshop with, then those that all cars share. */
+export const paintsOf = id => { const own = carOf(id).paint; return own ? [own, ...PAINTS] : PAINTS; };
+export const rimsOf = id => { const own = carOf(id).rim; return own ? [own, ...RIMS] : RIMS; };
+/** The garage as it is stored: { car: id, looks: { [car]: { paint, rim } } }. The first version knew one car and kept its colours directly. */
+export function readGarage(saved) {
+  const looks = { ...saved?.looks }; if (saved?.paint && !looks.hayate) looks.hayate = { paint: saved.paint, rim: saved.rim };
+  return { car: CARS.some(c => c.id === saved?.car) ? saved.car : CARS[0].id, looks };
+}
+/** What a car wears right now: { paint, rim } as entries of the lists above. */
+export function lookOf(garage, id = garage.car) { const l = garage.looks[id] || {}, P = paintsOf(id), Q = rimsOf(id); return { paint: P.find(p => p.id === l.paint) || P[0], rim: Q.find(p => p.id === l.rim) || Q[0] }; }
+/** Medal times of a route for one car: a slow car gets more time, a very fast one hardly less, because the lanes are narrow for everybody. */
+export const timesFor = (times, car) => { const k = Math.max(0.95, carOf(car).facts.pace); return Object.fromEntries(Object.entries(times).map(([m, t]) => [m, Math.round(t * k)])); };
+/** Best runs are kept per car. The Hayate keeps the names from the time when it was the only one. */
+export const bestsKey = car => (car === 'hayate' ? 'bests' : 'bests:' + car);
+export const ghostKey = (car, route) => (car === 'hayate' ? 'ghost:' + route : `ghost:${car}:${route}`);
 
 export const MEDALS = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' };
 

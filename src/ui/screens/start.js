@@ -2,7 +2,7 @@
 import { h, distance } from '../dom.js';
 import { t } from '../lang.js';
 import { wordmark } from '../brand.js';
-import { MODES, TIPS } from '../data.js';
+import { MODES, TIPS, carOf } from '../data.js';
 import { entry, hints } from '../widgets.js';
 import { createLeaves } from '../leaves.js';
 
@@ -46,7 +46,7 @@ export function menu(ctx, { focus = 0 } = {}) {
     [MODES.endless.name, () => ctx.go('conditions', { mode: 'endless' }), far ? t('{0}. {1} driven so far.', t(MODES.endless.text), distance(far, ctx.settings.units)) : t(MODES.endless.text) + '.'],
     [MODES.time.name, () => ctx.go('routes', { mode: 'time' }), t(MODES.time.text) + '.'],
     [MODES.drift.name, () => ctx.go('routes', { mode: 'drift' }), t(MODES.drift.text) + '.'],
-    ['Garage', () => ctx.go('garage'), 'Paint and rims for your Hayate.'],
+    ['Garage', () => ctx.go('garage'), t('Ten cars. You drive the {0}.', carOf(ctx.garage().car).name)],
     ['Settings', () => ctx.go('settings'), 'Graphics, camera, sound and controls.'],
   ], line);
   const el = h('section.screen.s-menu', { 'aria-label': 'Main menu' }, h('div.word', { html: wordmark() }), h('div.foot', {}, nav, line), hints(['ok', 'Select']));

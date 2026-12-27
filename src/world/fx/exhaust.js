@@ -42,19 +42,22 @@ export class Exhaust {
   constructor(late, carMatrix, pipes) {
     this.pipes = v(pipes.map(p => new THREE.Vector3(...p))); this.pops = v(pipes.map(() => new THREE.Vector4(-10, 1, 0, 0))); this.carMatrix = carMatrix; this.spot = new THREE.Vector3(); this.gain = v(1);
     this.mesh = airMesh(late, quadGeometry(4), { name: 'fx:flames', order: 3, vertex: VERTEX, fragment: FRAGMENT, varyings: 'vec3 vRay\nflat vec3 vEye\nflat vec3 vFlame', uniformsGLSL: 'uniform float uGain;', uniforms: { uCarMat: carMatrix, uPipes: this.pipes, uPops: this.pops, uGain: this.gain } });
-    this.mesh.visible = false; this.load = 0; this.next = 0; this.popUntil = 0; this.litUntil = 0; this.shift = 0;
+    this.flames = 1; this.redline = 8500; this.mesh.visible = false; this.load = 0; this.next = 0; this.popUntil = 0; this.litUntil = 0; this.shift = 0;
   }
+  /** Old engines do not spit fire, electric ones have nothing to spit with. flames: 0..1.5, how much of it a car does. */
+  fit(spec) { this.flames = spec.flames ?? 1; this.redline = spec.drive?.engine.redline ?? 8500; }
   setPipes(pipes) { pipes.forEach((p, i) => this.pipes.value[i].set(...p)); }
   /** One pop. side: 0 left pair, 1 right pair. The two pipes of a pair never fire alike. */
   pop(now, side, power, r) {
     const long = r() < 0.5 ? 0 : 1; let start = now;
     for (let j = 0; j < 2; j++) {
-      const p = this.pops.value[side * 2 + j]; if (j && r() < 0.3) continue; const reach = (0.20 + 0.20 * r()) * (0.6 + 0.7 * power) * (j === long ? 1 : 0.55);
+      const p = this.pops.value[side * 2 + j]; if (j && r() < 0.3) continue; const reach = (0.20 + 0.20 * r()) * (0.6 + 0.7 * power) * (0.45 + 0.55 * this.flames) * (j === long ? 1 : 0.55);
       p.set(start, 0.06 + 0.05 * r() + 0.03 * power, reach, r()); start += 0.015 + 0.025 * r(); this.litUntil = Math.max(this.litUntil, start + 0.2);
     }
   }
   update(dt, now, s, r) {
-    const load = s.engineLoad ?? s.throttle ?? 0, hot = Math.min(1, Math.max(0, ((s.rpm || 0) - 4200) / 3200));
+    if (!this.flames) { this.mesh.visible = false; return; }
+    const load = s.engineLoad ?? s.throttle ?? 0, hot = Math.min(1, Math.max(0, ((s.rpm || 0) / this.redline - 0.494) / 0.3765)) * Math.min(1, this.flames);
     // The throttle closes at high revs: a handful of pops in uneven steps. Upshifts give one short bang.
     if (this.load > 0.45 && load < 0.05 && hot > 0) this.popUntil = now + 0.25 + 0.65 * hot * r();
     if (s.shifting > 0 && this.shift <= 0 && hot > 0.25 && r() < 0.75) { this.pop(now, r() < 0.5 ? 0 : 1, 0.5 + 0.5 * hot, r); }

@@ -9,5 +9,6 @@ export const CAR = {
   rimRadiusFront: 0.275, rimRadiusRear: 0.280,
   archRadiusFront: 0.385, archRadiusRear: 0.395, // wheel opening in the body side
   groundClearance: 0.115,
+  tuck: true, // the tail corners are cut upwards in the shader
   mass: 1460, cgHeight: 0.42, frontWeight: 0.48,
 };

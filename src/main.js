@@ -1,11 +1,12 @@
 // Start: interface first, then world building with real progress, then the loop.
 import { Engine } from './core/engine.js';
 import { compressTextures } from './core/compress.js';
-import { createUI } from './ui/index.js';
+import { createUI, readGarage } from './ui/index.js';
 import { createWorld } from './world/world.js';
-import { createFx, buildCarSet, createAudio } from './world/parts.js';
+import { createFx, createAudio } from './world/parts.js';
 import { createCar } from './assets/car/index.js';
 import { createGhost } from './assets/car/ghost.js';
+import { buildSet } from './assets/car/models/index.js';
 import { createGame } from './game/game.js';
 import { createQuality, guessLevel } from './game/quality.js';
 import { store } from './game/store.js';
@@ -24,13 +25,14 @@ async function boot() {
   const engine = new Engine(canvas, { quality: level }), quality = createQuality(engine, canvas); quality.resize(); addEventListener('resize', () => quality.resize());
   const world = await createWorld(engine, (p, l) => step(p * 0.86, l));
   step(0.88, 'The car'); await new Promise(r => setTimeout(r, 0));
-  const set = await buildCarSet(), car = createCar(engine, set), ghostCar = createGhost(engine, set), audio = createAudio(), fx = createFx(engine, world.layout); fx.setCar(car.root);
+  const garage = readGarage(store.get('garage')); if (params.has('car')) garage.car = readGarage({ car: params.get('car') }).car;
+  const set = await buildSet(garage.car), car = createCar(engine, set), ghostCar = createGhost(engine), audio = createAudio(), fx = createFx(engine, world.layout);
   const L = world.layout, found = new Set(store.get('lanterns') || []);
   ui.setMap({ size: L.size, roads: L.roads.map(r => ({ id: r.id, width: 6, closed: false, points: Array.from({ length: Math.ceil(r.n / 4) + 1 }, (_, i) => { const k = Math.min(r.n - 1, i * 4); return [r.x[k], r.z[k]]; }) })),
     routes: L.routes.map(r => ({ id: r.id, name: r.name, text: ROUTE_TEXT[r.id], length: r.lengthM, closed: true, climb: r.climb, points: Array.from({ length: Math.floor(r.line.x.length / 4) }, (_, i) => [r.line.x[i * 4], r.line.y ? r.line.y[i * 4] : 0, r.line.z[i * 4]]), checkpoints: r.checkpoints, medals: world.medals[r.id].time, driftMedals: world.medals[r.id].drift })),
     lanterns: L.lanterns.map((l, i) => ({ id: i, x: l.x, z: l.z, found: found.has(i), hint: l.hint })) });
-  game = createGame({ engine, world, car, ghostCar, audio, ui, fx, canvas, quality }); window.__game = game; window.__engine = engine; window.__world = world; window.__car = car; window.__fx = fx;
-  game.applyGarage(store.get('garage') || {}); if (losses() > 1) ui.settings.quality = 'auto'; game.applySettings(); if (losses() > 1) { quality.set('low'); quality.top = 1; } game.setConditions(store.get('conditions') || 'sun');
+  game = createGame({ engine, world, car, set, garage, ghostCar, audio, ui, fx, canvas, quality }); window.__game = game; window.__engine = engine; window.__world = world; window.__car = car; window.__fx = fx;
+  if (losses() > 1) ui.settings.quality = 'auto'; game.applySettings(); if (losses() > 1) { quality.set('low'); quality.top = 1; } game.setConditions(store.get('conditions') || 'sun');
   step(0.90, 'Light and colour'); await compressTextures(engine.renderer, engine.scene); window.__programs = await engine.warm(k => window.__lost || ui.setProgress(0.90 + 0.07 * k, 'Light and colour'));
   step(0.97, 'The last leaves'); for (let i = 0; i < 3; i++) { game.frame(1 / 60); await new Promise(r => setTimeout(r, 0)); }
   step(1, 'Ready'); let last = performance.now(), label = '', busy = 0;

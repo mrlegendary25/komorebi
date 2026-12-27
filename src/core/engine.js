@@ -54,6 +54,8 @@ export class Engine {
     mesh.traverse(o => { if (!o.isMesh || !o.userData.mats) return; const u = o.userData; if (u.mats.blend) { o.layers.set(LAYER.TRANSPARENT); this.meshes.push(o); return; } o.layers.set(u.only ?? (u.mats.deferred ? LAYER.PRE : LAYER.MAIN)); if (u.castShadow) for (const i of u.cascades || [0, 1, 2]) o.layers.enable(LAYER.SHADOW0 + i); if (u.inProbe) o.layers.enable(LAYER.PROBE); this.meshes.push(o); });
     mesh.updateMatrixWorld(true); return mesh;
   }
+  /** set: a Set of meshes that will not be drawn any more. The caller takes them out of the scene. */
+  removeMeshes(set) { this.meshes = this.meshes.filter(m => !set.has(m)); }
   add(geometry, set, flags) { const m = new THREE.Mesh(geometry, set.main); applyMaterial(m, set, flags); return this.addMesh(m); }
   addTransparent(obj) { obj.traverse(o => o.layers.set(LAYER.TRANSPARENT)); this.scene.add(obj); obj.updateMatrixWorld(true); return obj; }
   /** Everything of a quality level that can change while the game runs. */

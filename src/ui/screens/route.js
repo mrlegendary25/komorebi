@@ -3,7 +3,7 @@ import { h, icon, time, points, dec } from '../dom.js';
 import { t } from '../lang.js';
 import { medal, ICONS } from '../brand.js';
 import { sky } from '../skies.js';
-import { MODES, MEDALS, CONDITIONS } from '../data.js';
+import { MODES, MEDALS, CONDITIONS, timesFor } from '../data.js';
 import { entry, hints } from '../widgets.js';
 import { routeDrawing, profile } from '../map.js';
 
@@ -17,10 +17,10 @@ export function medalFor(goals, value, mode) {
 
 /** data: { mode: 'time' | 'drift', route: id that gets the focus } */
 export function routes(ctx, { mode = 'time', route } = {}) {
-  const map = ctx.map(), bests = ctx.store.get('bests') || {}, drift = mode === 'drift';
+  const map = ctx.map(), bests = ctx.bests(), drift = mode === 'drift';
   const all = map.routes.filter(r => !r.modes || r.modes.includes(mode));
   const show = v => (v == null ? (drift ? 'None yet' : 'None yet') : drift ? points(v) : time(v));
-  const goals = r => (drift ? r.driftMedals : r.medals), bestOf = r => bests[r.id]?.[drift ? 'drift' : 'time'];
+  const goals = r => (drift ? r.driftMedals : r.medals && timesFor(r.medals, ctx.garage().car)), bestOf = r => bests[r.id]?.[drift ? 'drift' : 'time'];
   const draw = h('div.drawing'), facts = h('dl.facts'), medals = h('div.medals'), note = h('p.note');
 
   function pick(r) {

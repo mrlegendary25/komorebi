@@ -2,7 +2,7 @@
 //   const fx = createFx(engine, layout, { pipes });
 //   fx.update(dt, camera, vehicleState)   once per frame before engine.render(camera, dt), after the car was moved
 //   fx.setWeather('bedeckt' | 'golden' | 'nebel' | 'regen' | 'nacht')
-//   fx.setCar(object3D)                   takes the body shape for rain splashes and leaves on the car, and the ends of its tail pipes
+//   fx.setCar(object3D, spec)             takes the body shape for rain splashes and leaves on the car, the size of its tyres and the ends of its tail pipes
 //   fx.reset()                            clears everything in the air (done on its own when the car jumps);  fx.dispose()
 // Shared with other materials:
 //   engine.trackTex, engine.trackRect     tyre tracks, read them with TRACK_GLSL
@@ -54,11 +54,11 @@ export function createFx(engine, layout, { pipes = PIPES } = {}) {
   engine.rippleTex = rain.ripples; engine.rain = rain.amount;
 
   const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), tmp = new THREE.Vector3();
-  let look = WEATHER.bedeckt, breath = 0, lastX = 0, lastZ = 0;
+  let look = WEATHER.bedeckt, cold = false, breath = 0, lastX = 0, lastZ = 0;
 
   /** Warm breath of the pipes in cold air: many thin puffs that leave the bumper with some push. */
   function vapour(dt, now, s) {
-    const strength = look.vapour * (1 - Math.min(1, Math.abs(s.speed) / 16)); if (strength <= 0.02) return;
+    if (cold) return; const strength = look.vapour * (1 - Math.min(1, Math.abs(s.speed) / 16)); if (strength <= 0.02) return;
     const gas = Math.max(0, s.throttle || 0); breath += dt * (56 + 40 * gas);
     while (breath >= 1) {
       breath -= 1; const p = tmp.copy(exhaust.pipes.value[Math.floor(r() * 4)]).applyMatrix4(carMat.value), x = p.x, y = p.y, z = p.z, push = 1.5 + 0.9 * r() + 2.6 * gas, back = tmp.set((r() - 0.5) * 0.25, 0.02, -1).transformDirection(carMat.value);
@@ -86,7 +86,10 @@ export function createFx(engine, layout, { pipes = PIPES } = {}) {
     setWeather(name) {
       look = WEATHER[name] || WEATHER.bedeckt; rain.show(look.rain); air.show(look); mist.show(look.mist); sim.u.uFall.value = look.fall; leaves.draw(look.rain ? WET_LEAVES : DRY_LEAVES);
     },
-    setCar(object) { object.updateMatrixWorld(true); shape.capture(object); const ends = findPipes(object); if (ends) exhaust.setPipes(ends); },
+    setCar(object, spec = CAR) {
+      shape.size.value.set(spec.width, spec.height, spec.length); wheels.fit(spec); object.updateMatrixWorld(true); shape.capture(object);
+      const ends = spec.pipes ? spec.pipes.length ? [0, 1, 2, 3].map(i => spec.pipes[i % spec.pipes.length]) : null : findPipes(object); cold = spec.pipes?.length === 0; if (ends) exhaust.setPipes(ends); exhaust.fit(spec);
+    },
     setPipes(list) { exhaust.setPipes(list); },
     reset() { sim.reset(); tracks.clear(); wheels.reset(); for (const p of [dust, clods, crumbs]) p.ring.clear(); late.reset(); },
     /** Triangles sent to the main pass right now, per system. */
